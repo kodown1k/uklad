@@ -1,9 +1,9 @@
 'use strict';
 /* Zakładka Geologia — scena makiety (plik przeglądarkowy, THREE r128; czysta część w node: dual-export).
    GeologiaScena.zbuduj(T, renderer, { siatka, poziomy: { archipelag, wstawki }, dane, lod: 'pelny'|'lekki', przewyzszenie = 1.5,
-     fale = true, cienieHor = true, wiatr = true, wiatrLinie = GeologiaWiatr.LICZBA.pelna, kurz = true })
+     efekty = true, jakosc = 'pelna'|'lekka', wiatrLinie = GeologiaWiatr.LICZBA.pelna })
      → { scena, kamera, teren, ocean, kolorowanie(tryb), przekroj(null | { kat_st, przesuniecie_km }) → profil, chmury(wl),
-         woda(stan, f), material(m), swiatlo({ pora, az, el }), horyzont(mapa), cienieHor(wl), wiatr(wl, n), kurz({ widoczny, gruboscGlob, maska }), przewyzszenie(x), czesci: { [id]: Object3D }, pick(ndcX, ndcY) → id|null,
+         woda(stan, f), material(m), swiatlo({ pora, az, el }), horyzont(mapa), cienieHor(wl), wiatr(wl, n), kurz({ widoczny, gruboscGlob, maska }), efektyDzis(wl), jakosc(j), przewyzszenie(x), czesci: { [id]: Object3D }, pick(ndcX, ndcY) → id|null,
          podswietl(id|null), kotwica(id) → [x, y, z], animuj(t), czas(Ma), zwolnij(),
          efekty: { luna, zar, cienChmur, wypelnienie } (haki animacji A1–A4, geologia/animacje.js),
          (dodatki dla widoku i sondy) wysokosc(x, z), probkaSwiatla(x, z), lad, granice, trafiaSciane(ndc), punktNaMorzu(ndc), stan(),
@@ -37,7 +37,7 @@
    Fale znające brzeg (Task A1, schemat typowych warunków — geologia/fale.js): pole RGBA8 poziomów wyspy i archipelagu
    (P.poleFal na CPU, P.tFale na GPU; wstawki czytają pole wyspy) — kierunek grzbietu przy brzegu, ekspozycja na martwą
    falę z NNE z cieniem falowym, stromość brzegu. W wodzie: martwa fala daleko i grzbiety równoległe do brzegu blisko
-   (mieszanka amplitud, nie faz), piana z rozbryzgiem na klifach i pasem wybiegu na plażach. o.fale === false (pokaz:
+   (mieszanka amplitud, nie faz), piana z rozbryzgiem na klifach i pasem wybiegu na plażach. Pokaz (efekty: false —
    kadry filmów strojone bez fal) — pola się nie liczy, uFaleWl = 0 i woda jest bit w bit jak przed A1. Czas geologiczny
    (uEwoMa > 0): pole opisuje dzisiejszy brzeg, więc gaśnie na całym morzu (geDzis) — zostaje martwa fala bez cienia
    i dotychczasowy pas piany z brzegu chwili.
@@ -50,13 +50,13 @@
    cienie własne dolin i wąwozów, obok mapy cieni). Woda (tafla 0 m) i strop chmur (STROP_CHMUR_KM jako płaszczyzna): cień
    Teide z modelu stożka (R13, GeologiaHoryzont.cienStozka — klin trójkątny), gasi światło słoneczne, połysk i pianę,
    a przy niskim Słońcu także poświatę (barwa × 1 − POSWIATA·cień). uCienieHor = 1 tylko z wczytaną mapą, bez czasu geologicznego (uEwoMa > 0 — mapa opisuje dzisiejszą rzeźbę)
-   i z zezwoleniem widoku cienieHor(wl) (animacje A1–A5: false); stan().cienieHor. o.cienieHor === false (pokaz) — mapy
+   i poza animacjami A1–A5 (efektyDzis(false)), w jakości „lekka” wyłączone; stan().cienieHor. Pokaz (efekty: false) — mapy
    się nie wgrywa nigdy: gałąź pominięta, kadry filmów bit w bit jak przed A3.
    Smugi pasatu i piasek (Task A2, schemat typowych warunków — geologia/wiatr.js): pole opływu z rzeźby wyspy (raz, na CPU)
    i linie prądu od brzegu nawietrznego w jednej geometrii LineSegments (atrybuty position, s, piasek, zanik) — kreska biegnąca
    liczona w shaderze z uCzas (bufor bez aktualizacji w klatce). Grupa w układzie siatki wyspy, scale.y = przewyższenie.
-   wiatr(wl, n): zezwolenie widoku (animacje A1–A5: false) i liczba linii (zmiana → jedna przebudowa geometrii, pole
-   zostaje); widoczne tylko bez czasu geologicznego (uEwoMa > 0 — linie opisują dzisiejszą rzeźbę). o.wiatr === false
+   wiatr(wl, n): przycisk „Wiatr” widoku i liczba linii poza jakością „lekka” (zmiana → jedna przebudowa geometrii, pole
+   zostaje; „lekka” — LICZBA.lekka); widoczne tylko „dziś” (bez czasu geologicznego i animacji A1–A5). Pokaz (efekty: false)
    (pokaz) — warstwy nie ma wcale: kadry filmów bez smug. stan().wiatr (widoczna), stan().wiatrLinie, stan().wiatrMs (budowa).
    Pejzaż dźwiękowy i stuknięcie w skałę (Task B3 — geologia/pejzaz.js; dźwięk gra widok): punktNaTerenie(nx, ny) → [x, z] | null
    (ląd pod punktem ekranu, marsz promienia po wysokosc(); morze i niebo → null), jednostkaPod(x, z) → id jednostki z indeksów
@@ -66,8 +66,13 @@
    pominięta). Pokaz nie woła stuk() nigdy: kadry filmów bez zmian. stan().stuk = pierścień aktywny.
    Kurz kalimy do starcia (Task C1 — geologia/kurz.js, schemat): kurz({ widoczny, gruboscGlob, maska }) — rdzawy pył #b0733e
    na lądzie z grubością uKurzGrubosc × maska (tekstura uKurz w UV prostokąta wyspy przez z(), dane odświeżane needsUpdate),
-   kurzUV(x, z) → [u, v] | null. Ukryty przy czasie geologicznym (uEwoMa > 0). o.kurz === false (pokaz) — kurz() nic nie
-   robi: uKurzGrubosc = 0, gałąź pominięta. stan().kurz (rysowany), stan().kurzGrubosc. */
+   kurzUV(x, z) → [u, v] | null. Ukryty przy czasie geologicznym i w animacjach A1–A5. Pokaz (efekty: false) — kurz() nic
+   nie robi: uKurzGrubosc = 0, gałąź pominięta. stan().kurz (rysowany), stan().kurzGrubosc.
+   Lista efektów (EFEKTY_MAKIETY, recenzja końcowa planu — mechanizm, nie egzemplarz): fale, sklejka, cienieHor, wiatr, stuk,
+   kurz; każdy wpis ma obsługę obsluga.<id>(s) w zbuduj(). Jedna opcja pokazu (efekty: false) wyłącza całą listę, jedna
+   funkcja „dziś” (czas geologiczny, efektyDzis(false) w animacjach) gasi wpisy `dzis`, jakosc('lekka') stosuje pole `lekki`
+   (wyłącz / tańszy wariant / bez zmian). Nowy efekt = wpis w liście + własna obsługa; wpis bez obsługi kończy budowę błędem.
+   stan().efektyMakiety { id: rysowany }, stan().jakosc, stan().lekkie [id w wariancie lekkim]. */
 (function (root) {
   var Teren = root.Teren || (typeof require === 'function' ? require('./teren.js') : null);
   var Ew = root.Ewolucja || (typeof require === 'function' ? require('./ewolucja.js') : null);
@@ -899,6 +904,60 @@
     return t;
   }
 
+  /* ---------- efekty „Makieta żyje” — mechanizm, nie egzemplarz (recenzja końcowa planu, Ważne 2 i 3) ---------- */
+  // Jedna lista efektów makiety. Pokaz wyłącza CAŁĄ listę jedną opcją zbuduj({ efekty: false }) — kadry filmów strojone bez
+  // efektów, pokaz nie wymienia ich po nazwie. Pola wpisu (wszystkie wymagane — brak = błąd budowy, bez wartości domyślnych):
+  //   id    — klucz obsługi w zbuduj(): obsluga.<id> = function (s) { …; return czy rysowany; },
+  //   dzis  — true: efekt opisuje dzisiejszą powierzchnię i gaśnie przy czasie geologicznym (Ma > 0) oraz w animacjach A1–A5
+  //           (efektyDzis(false)); false: działa i wtedy (uzasadnienie w komentarzu wpisu),
+  //   lekki — jakość „lekka” (fps < 30 przez 2 s — widok woła jakosc('lekka')): 'wylacz' | 'wariant' (obsługa wybiera tańszy
+  //           wariant) | 'bez zmian' (efekt tani), z uzasadnieniem w lekkiCzemu.
+  // Obsługa dostaje s = { dozwolony, dzis, lekki: null | 'wylacz' | 'wariant', czynny } (czynny = dozwolony, dziś i nie
+  // wyłączony w „lekkiej”; własne warunki efektu — przycisk, pogoda, wczytana mapa — dokłada obsługa).
+  var EFEKTY_MAKIETY = [
+    // fale (A1): czas geologiczny gasi pole brzegu w shaderze (geDzis, płynnie z uEwoMa), martwa fala zostaje — także w ujęciach A1–A5
+    { id: 'fale', dzis: false, lekki: 'wariant', lekkiCzemu: 'bez grzbietów równoległych do brzegu (uFaleGrzbiety = 0): zostaje martwa fala, cień falowy i piana' },
+    // sklejka (B1): materiał wybrany przyciskiem; warstwy liczone z rzeźby chwili, więc działa i przy czasie geologicznym
+    { id: 'sklejka', dzis: false, lekki: 'bez zmian', lekkiCzemu: 'gałąź bez odczytów tekstur (kilka pochodnych ekranowych, jeden szum, sin) i tylko na wybór użytkownika' },
+    { id: 'cienieHor', dzis: true, lekki: 'wylacz', lekkiCzemu: 'dwa odczyty mapy horyzontu na piksel terenu i stożek Teide na każdym pikselu morza i stropu chmur' },
+    { id: 'wiatr', dzis: true, lekki: 'wariant', lekkiCzemu: 'GeologiaWiatr.LICZBA.lekka linii zamiast pełnej (jedna przebudowa geometrii)' },
+    // stuknięcie (B3): pierścień na rysowanej powierzchni — przy czasie geologicznym na rzeźbie chwili
+    { id: 'stuk', dzis: false, lekki: 'bez zmian', lekkiCzemu: 'pierścień przez 1,2 s po kliknięciu, kilka operacji bez tekstur' },
+    { id: 'kurz', dzis: true, lekki: 'bez zmian', lekkiCzemu: 'jeden odczyt tekstury R8 256² i szum, tylko przy kalimie' }
+  ];
+  var WARIANTY_LEKKIE = ['wylacz', 'wariant', 'bez zmian'];
+  // błędy opisu wpisu → [] | ['…'] (bez cichych wartości domyślnych)
+  function bledyEfektu(ef) {
+    var b = [];
+    if (!ef || typeof ef.id !== 'string' || !/^[A-Za-z]\w*$/.test(ef.id)) b.push('id (nazwa obsługi) wymagane');
+    if (!ef || typeof ef.dzis !== 'boolean') b.push('dzis (true | false) wymagane');
+    if (!ef || WARIANTY_LEKKIE.indexOf(ef.lekki) < 0) b.push('lekki: ' + WARIANTY_LEKKIE.join(' | '));
+    if (!ef || !ef.lekkiCzemu) b.push('lekkiCzemu (uzasadnienie wariantu lekkiego) wymagane');
+    return b;
+  }
+  // stan efektu w kontekście sceny k = { efekty (false = pokaz), Ma, zezwolenie (false = animacja A1–A5), jakosc }
+  function stanEfektu(ef, k) {
+    var dozwolony = k.efekty !== false;
+    var dzis = !ef.dzis || (k.zezwolenie !== false && !(k.Ma > 0));
+    var lekki = k.jakosc === 'lekka' && ef.lekki !== 'bez zmian' ? ef.lekki : null;
+    return { dozwolony: dozwolony, dzis: dzis, lekki: lekki, czynny: dozwolony && dzis && lekki !== 'wylacz' };
+  }
+  // stosuje listę: woła obsluga[id](stan) każdego wpisu → { id: czy rysowany }. Wpis bez obsługi albo z błędnym opisem
+  // kończy budowę błędem z tym, co dopisać — nowy efekt nie dostaje cichej wartości zastępczej.
+  function zastosujEfekty(lista, obsluga, k) {
+    var zle = [];
+    lista.forEach(function (ef) {
+      var b = bledyEfektu(ef);
+      if (b.length) zle.push('wpis „' + (ef && ef.id) + '”: ' + b.join(', '));
+      else if (typeof obsluga[ef.id] !== 'function') zle.push('„' + ef.id + '” bez obsługi — dopisz w zbuduj() (geologia/scena.js) obsluga.' + ef.id +
+        ' = function (s) { … return czy rysowany; } (s = { dozwolony, dzis, lekki, czynny })');
+    });
+    if (zle.length) throw new Error('Geologia: EFEKTY_MAKIETY — ' + zle.join('; '));
+    var w = {};
+    lista.forEach(function (ef) { w[ef.id] = !!obsluga[ef.id](stanEfektu(ef, k)); });
+    return w;
+  }
+
   /* ---------- budowa sceny ---------- */
   function zbuduj(T, renderer, o) {
     o = o || {};
@@ -911,6 +970,18 @@
     var scena = new T.Scene();
     var kamera = new T.PerspectiveCamera(40, 16 / 9, 0.05, 800);
     var e = o.przewyzszenie || 1.5;
+    // efekty makiety (EFEKTY_MAKIETY): wl = false — pokaz (cała lista wyłączona); zezwolenie „dziś” — animacje A1–A5
+    // (efektyDzis(false)); jakość z widoku (jakosc('lekka')); ost — ostatni wynik obsługi { id: czy rysowany }
+    var efSt = { wl: o.efekty !== false, zezwolenie: true, jakosc: o.jakosc === 'lekka' ? 'lekka' : 'pelna', ost: {} };
+    var obsluga = {};                                   // obsluga.<id> = function (s) → czy rysowany (wpis po wpisie niżej)
+    function kontekstEfektow() { return { efekty: efSt.wl, Ma: ewo.Ma, zezwolenie: efSt.zezwolenie, jakosc: efSt.jakosc }; }
+    function efektyAkt() { efSt.ost = zastosujEfekty(EFEKTY_MAKIETY, obsluga, kontekstEfektow()); return efSt.ost; }
+    // jeden efekt (np. kurz w każdej klatce) — ta sama polityka co efektyAkt, bez wołania pozostałych
+    function efektAkt(id) {
+      var ef = EFEKTY_MAKIETY.filter(function (x) { return x.id === id; })[0];
+      efSt.ost[id] = !!obsluga[id](stanEfektu(ef, kontekstEfektow()));
+      return efSt.ost[id];
+    }
     var flt = renderer.extensions && renderer.extensions.has && renderer.extensions.has('OES_texture_float_linear');
     var jednostki = dane.jednostki || [];
     var iMloda = 0;
@@ -951,7 +1022,7 @@
       uMgielkaKolR: { value: new T.Vector3(1, 1, 1) }, uMgPrzew: { value: e }, uMgKamH: { value: 0 } };
     Object.keys(UM).forEach(function (k) { U[k] = UM[k]; });
     // cienie z mapy horyzontu (Task A3): te same obiekty w terenie, wodzie i chmurach. Do wczytania mapy (horyzont()) próbniki
-    // dostają paletę, a uCienieHor = 0 pomija odczyt. Pokaz (o.cienieHor === false) mapy nie dostaje nigdy — kadry filmów
+    // dostają paletę, a uCienieHor = 0 pomija odczyt. Pokaz (efekty: false) mapy nie dostaje nigdy — kadry filmów
     // strojone bez tych cieni (Review Focus 2).
     var UH = { uHor0: { value: tPaleta }, uHor1: { value: tPaleta }, uSlonceAzEl: { value: new T.Vector2(250 * RAD, 30 * RAD) },
       uCienieHor: { value: 0 }, uProstHor: { value: new T.Vector4(0, 0, 1, 1) }, uRozmHor: { value: new T.Vector2(1, 1) },
@@ -959,7 +1030,7 @@
       uStozek: { value: new T.Vector4(0, 0, 0, 0) } };
     var stozek = null;
     Object.keys(UH).forEach(function (k) { U[k] = UH[k]; });
-    var hor = { dozwolone: o.cienieHor !== false, wczytana: false, zezwolenie: true };
+    var hor = { wczytana: false, zezwolenie: true };
     var plaszczyzna = new T.Plane(new T.Vector3(0, 1, 0), 1e7), plaszczyzny = [plaszczyzna];
     // pokaz (o.ostrze): druga płaszczyzna i przecięcie (clipIntersection) — odcięcie jedzie wzdłuż linii przekroju
     // (R9.6 X2); poza ruchem ostrze „tnie wszystko”, więc przecięcie = sama płaszczyzna przekroju. Makieta: jedna płaszczyzna.
@@ -1057,8 +1128,9 @@
       var io = yo * siatka.w + xo;
       if (da < wyspa.odl[io]) wyspa.odl[io] = da;
     }
-    // pole fal (A1) z tej samej odległości od brzegu, którą czyta woda; tablica zostaje w poziomie (odczyty na CPU, B3)
-    var faleWl = o.fale !== false;
+    // pole fal (A1) z tej samej odległości od brzegu, którą czyta woda; tablica zostaje w poziomie (odczyty na CPU, B3).
+    // Pokaz (efekty: false) pola nie liczy.
+    var faleWl = efSt.wl;
     if (faleWl && !Fale) throw new Error('brak GeologiaFale (geologia/fale.js)');
     if (faleWl) [arch, wyspa].forEach(function (P) { if (P) P.poleFal = Fale.poleFal(P.s.wys, P.w, P.h, P.dx, P.dz, P.odl, Fale.KIERUNEK_FALI); });
     wyspa.indeksy = indeksyJednostek(siatka.wys, siatka.w, siatka.h, siatka.bbox, jednostki, pip);
@@ -1203,7 +1275,13 @@
     uWoda.uWysW.value = wyspa.tWys; uWoda.uWysA.value = arch ? arch.tWys : wyspa.tWys; uWoda.uFale.value = tFale; uWoda.uPrzynW.value = tPaleta; uWoda.uZiemia.value = tPaleta;
     // fale A1: bez pola (pokaz) sampler dostaje paletę, a uFaleWl = 0 zeruje każdy wkład; archipelag bez pola — pole wyspy
     uWoda.uPoleW.value = wyspa.tFale || tPaleta; uWoda.uPoleA.value = (arch && arch.tFale) || wyspa.tFale || tPaleta;
-    if (faleWl) { uWoda.uKierFali.value.set(Fale.KIERUNEK_FALI[0], Fale.KIERUNEK_FALI[1]); uWoda.uFaleWl.value = 1; uWoda.uFaleGrzbiety.value = flt ? 1 : 0; }
+    if (faleWl) { uWoda.uKierFali.value.set(Fale.KIERUNEK_FALI[0], Fale.KIERUNEK_FALI[1]); uWoda.uFaleWl.value = 1; }
+    // fale (EFEKTY_MAKIETY): grzbiety równoległe do brzegu tylko z liniowym filtrem float; „lekka” — bez grzbietów (martwa fala,
+    // cień falowy i piana zostają); czas geologiczny gasi pole w shaderze (geDzis)
+    obsluga.fale = function (s) {
+      uWoda.uFaleGrzbiety.value = faleWl && flt && s.lekki !== 'wariant' ? 1 : 0;
+      return faleWl && s.dozwolony;
+    };
     Object.keys(UE).forEach(function (k) { uWoda[k] = UE[k]; });          // czas geologiczny: te same obiekty co w terenie
     Object.keys(UM).forEach(function (k) { uWoda[k] = UM[k]; });
     Object.keys(UH).forEach(function (k) { uWoda[k] = UH[k]; });
@@ -1233,8 +1311,10 @@
 
     // --- smugi pasatu i piasek (Task A2) ---
     // Pole i linie w układzie siatki wyspy (km od narożnika NW) — grupa przesunięta o (x0, z0) prostokąta, scale.y = przewyższenie.
-    // Przed morzem chmur (renderOrder 1,5): strop chmur przykrywa smugi z góry. Pokaz (o.wiatr === false): bez warstwy.
-    var wiatrSt = { dozwolone: o.wiatr !== false, zezwolenie: true, n: 0, pole: null, zPd: Infinity, ms: 0 };
+    // Przed morzem chmur (renderOrder 1,5): strop chmur przykrywa smugi z góry. Pokaz (efekty: false): bez warstwy.
+    // zezwolenie — przycisk „Wiatr” widoku; nPelna — liczba linii poza jakością „lekka” (o.wiatrLinie, domyślnie LICZBA.pelna)
+    var wiatrSt = { dozwolone: efSt.wl, zezwolenie: true, n: 0, nPelna: o.wiatrLinie != null ? o.wiatrLinie : Wt ? Wt.LICZBA.pelna : 0,
+      pole: null, zPd: Infinity, ms: 0 };
     if (wiatrSt.dozwolone && !Wt) throw new Error('brak GeologiaWiatr (geologia/wiatr.js)');
     var grupaWiatru = null, linieWiatru = null, uWiatr = null;
     function zbudujSmugi(n) {
@@ -1277,15 +1357,20 @@
       }
       wiatrSt.n = n;
       wiatrSt.ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
-      wiatrAkt();
       return true;
     }
-    function wiatrAkt() {
-      var wl = !!grupaWiatru && wiatrSt.n > 0 && wiatrSt.zezwolenie && !(ewo.Ma > 0);
+    // liczba linii z jakości: „lekka” — GeologiaWiatr.LICZBA.lekka (wariant lekki z EFEKTY_MAKIETY), inaczej nPelna
+    function liczbaSmug() { return efSt.jakosc === 'lekka' && Wt ? Wt.LICZBA.lekka : wiatrSt.nPelna; }
+    // smugi (EFEKTY_MAKIETY): przebudowa przy zmianie liczby linii (wariant lekki), widoczne przy zezwoleniu widoku i „dziś”
+    obsluga.wiatr = function (s) {
+      if (!s.dozwolony) return false;
+      zbudujSmugi(liczbaSmug());
+      var wl = !!grupaWiatru && wiatrSt.n > 0 && wiatrSt.zezwolenie && s.czynny;
       if (grupaWiatru) grupaWiatru.visible = wl;
       return wl;
-    }
-    zbudujSmugi(o.wiatrLinie != null ? o.wiatrLinie : Wt ? Wt.LICZBA.pelna : 0);
+    };
+    // budowa warstwy tu (kolejność obiektów sceny jak przed listą efektów); widoczność ustawia efektyAkt() na końcu budowy
+    if (wiatrSt.dozwolone) zbudujSmugi(liczbaSmug());
 
     // --- znaczniki części: pinezka (kropka + szpilka) i etykieta sprite ---
     var grupaCzesci = new T.Group(); grupaCzesci.name = 'czesci';
@@ -1665,12 +1750,17 @@
       var j = P.indeksy[komorka(P, x, zz)];
       return j && jednostki[j - 1] ? jednostki[j - 1].id : null;
     }
-    // pierścień stuknięcia: tSek na zegarze animuj(t); gaśnie po 1,2 s (animuj zeruje uStuk.w)
+    // pierścień stuknięcia: tSek na zegarze animuj(t); gaśnie po 1,2 s (animuj zeruje uStuk.w). Pokaz (efekty: false): nic.
     function stuk(x, zz, tSek) {
+      if (!efSt.wl) return false;
       U.uStuk.value.set(x, zz, +tSek || 0, 1);
       U.uCzasStuk.value = +tSek || 0;
-      return true;
+      return efektAkt('stuk');
     }
+    obsluga.stuk = function (s) {
+      if (!s.dozwolony) U.uStuk.value.w = 0;
+      return U.uStuk.value.w > 0.5;
+    };
     // odległość od brzegu dla komórek LĄDU (P.odl ma ją tylko na morzu) — liczona raz, przy pierwszej próbce pejzażu
     function odlLadu(P) {
       if (!P.odlLad) {
@@ -1814,7 +1904,7 @@
       if (Ma === ewo.Ma) return Ma;
       if (Ma > 0) przygotujEwolucje();
       ewo.Ma = Ma; UE.uEwoMa.value = Ma;
-      cienieHorAkt(); wiatrAkt(); kurzAkt();
+      efektyAkt();                       // wpisy `dzis` z EFEKTY_MAKIETY gasną przy Ma > 0
       ustawPiny();
       if (sciana && przek) zbudujSciane(przek.linia);
       renderer.shadowMap.needsUpdate = true;
@@ -2086,13 +2176,13 @@
     // --- cienie z mapy horyzontu (Task A3) ---
     // horyzont({ meta, rgba0, rgba1 }): mapa z generatora (horyzont.json + PNG rozpakowane bajt w bajt) → tekstury przez z()
     // i stożek Teide z meta.stozekTeide (R13); bez przebudowy programów (próbniki i uniformy są od budowy). Czynne, gdy mapa
-    // wczytana, scena nie jest pokazem, widok zezwala (cienieHor(false) — animacje A1–A5) i nie ma czasu geologicznego
-    // (mapa i stożek opisują dzisiejszą rzeźbę).
-    function cienieHorAkt() {
-      var wl = hor.dozwolone && hor.wczytana && hor.zezwolenie && !(ewo.Ma > 0);
+    // wczytana i efekt czynny wg EFEKTY_MAKIETY (nie pokaz, „dziś”: bez czasu geologicznego i animacji A1–A5 — mapa i stożek
+    // opisują dzisiejszą rzeźbę; w jakości „lekka” wyłączone razem ze stożkiem Teide). cienieHor(false) — hak sondy (klin).
+    obsluga.cienieHor = function (s) {
+      var wl = s.czynny && hor.wczytana && hor.zezwolenie;
       UH.uCienieHor.value = wl ? 1 : 0;
       return wl;
-    }
+    };
     function teksturaHor(rgba, w, h) {
       var t = z(new T.DataTexture(rgba, w, h, T.RGBAFormat, T.UnsignedByteType));
       t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.magFilter = t.minFilter = T.LinearFilter;
@@ -2100,7 +2190,7 @@
       return t;
     }
     function horyzont(d) {
-      if (!hor.dozwolone || hor.wczytana || !d || !d.meta) return false;
+      if (!efSt.wl || hor.wczytana || !d || !d.meta) return false;
       var m = d.meta, r = prostokat({ bbox: m.bbox });
       if (d.rgba0.length !== m.w * m.h * 4 || d.rgba1.length !== m.w * m.h * 4) {
         console.error('Geologia: mapa horyzontu — rozmiar danych niezgodny z horyzont.json (' + m.w + '×' + m.h + ')');
@@ -2114,24 +2204,25 @@
       } else console.error('Geologia: horyzont.json bez stozekTeide — makieta bez cienia Teide na morzu i chmurach');
       UH.uProstHor.value.set(r.x0, r.z0, r.x1, r.z1); UH.uRozmHor.value.set(m.w, m.h);
       hor.wczytana = true;
-      cienieHorAkt();
+      efektAkt('cienieHor');
       return true;
     }
 
     // --- kurz kalimy (Task C1 — geologia/kurz.js) ---
     // kurz({ widoczny, gruboscGlob, maska: Uint8Array(ROZMIAR²) grubości }) → czy kurz jest rysowany. Tekstura maski (R8,
     // liniowa, bez mipmap) powstaje przez z() przy pierwszej masce i potem tylko dostaje nowe dane (needsUpdate) — bez nowych
-    // programów (gałąź i próbnik są od budowy). Rysowany, gdy scena nie jest pokazem (o.kurz === false — nigdy), widok go
-    // włącza (pogoda „Kalima”), grubość globalna > 0, maska wgrana i nie ma czasu geologicznego (uEwoMa > 0 — kurz leży na
-    // dzisiejszej powierzchni; Review Focus 1). kurzUV(x, z) → [u, v] w prostokącie wyspy (ten sam co uProstKurz) | null.
-    var kurzSt = { dozwolony: o.kurz !== false, tekstura: null, widoczny: false, glob: 0 };
-    function kurzAkt() {
-      var wl = kurzSt.dozwolony && kurzSt.widoczny && kurzSt.glob > 0 && !!kurzSt.tekstura && !(ewo.Ma > 0);
+    // programów (gałąź i próbnik są od budowy). Rysowany, gdy efekt jest czynny wg EFEKTY_MAKIETY (nie pokaz — efekty: false;
+    // „dziś”: bez czasu geologicznego i animacji A1–A5 — kurz leży na dzisiejszej powierzchni, Review Focus 1), widok go
+    // włącza (pogoda „Kalima”), grubość globalna > 0 i maska wgrana. kurzUV(x, z) → [u, v] w prostokącie wyspy (ten sam co
+    // uProstKurz) | null.
+    var kurzSt = { tekstura: null, widoczny: false, glob: 0 };
+    obsluga.kurz = function (s) {
+      var wl = s.czynny && kurzSt.widoczny && kurzSt.glob > 0 && !!kurzSt.tekstura;
       U.uKurzGrubosc.value = wl ? kurzSt.glob : 0;
       return wl;
-    }
+    };
     function kurz(k) {
-      if (!kurzSt.dozwolony) return false;
+      if (!efSt.wl) return false;
       if (k) {
         if (k.maska) {
           if (!kurzSt.tekstura) {
@@ -2147,7 +2238,7 @@
         if (k.widoczny != null) kurzSt.widoczny = !!k.widoczny;
         if (k.gruboscGlob != null) { var g = +k.gruboscGlob; kurzSt.glob = g > 0 ? (g < 1 ? g : 1) : 0; }
       }
-      return kurzAkt();
+      return efektAkt('kurz');
     }
     function kurzUV(x, zz) {
       var r = wyspa.prost, u = (x - r.x0) / (r.x1 - r.x0), v = (zz - r.z0) / (r.z1 - r.z0);
@@ -2158,6 +2249,7 @@
       warstwy.length = 0;
       kurzSt.tekstura = null;
       grupaWiatru = linieWiatru = uWiatr = null; wiatrSt.pole = null; wiatrSt.n = 0;
+      wiatrSt.dozwolone = false;          // stan() po zwolnieniu nie buduje smug od nowa
       zwolnijSciane();
       scena.traverse(function (ob) { if (ob.isLight && ob.shadow && ob.shadow.map) { ob.shadow.map.dispose(); ob.shadow.map = null; } });
       zasoby.forEach(function (x) { if (x && x.dispose) x.dispose(); });
@@ -2169,6 +2261,13 @@
 
     function woda(stan, f) { f = f == null ? 1 : Math.max(0, Math.min(1, +f)); U.uSzklo.value = uWoda.uSzklo.value = stan === 'szklana' ? f : 1 - f; return U.uSzklo.value; }
 
+    // sklejka (EFEKTY_MAKIETY): materiał wybiera widok (material(m)); pokaz nigdy — uMaterial = 0
+    obsluga.sklejka = function (s) {
+      if (!s.dozwolony) U.uMaterial.value = 0;
+      return U.uMaterial.value > 0.5;
+    };
+    // stan początkowy każdego efektu z listy; wpis bez obsługi kończy budowę błędem (zastosujEfekty w efektyAkt)
+    efektyAkt();
     przewyzszenie(e);
     renderer.shadowMap.needsUpdate = true;
 
@@ -2190,19 +2289,34 @@
       // materiał makiety (Task B1): 'sklejka' — warstwy w shaderze terenu i ocean-żywica (woda szklana, mgła wodna #2e7f8c);
       // 'zwykly' (i każda inna wartość) — jak przed B1: woda realna, dotychczasowa barwa
       material: function (m) {
-        var sk = m === 'sklejka';
+        var sk = m === 'sklejka' && efSt.wl;        // pokaz (efekty: false): zawsze materiał zwykły
         U.uMaterial.value = sk ? 1 : 0;
         U.uKrokSklejki.value = krokSklejki(e);
         kolorWody = sk ? KOLOR_WODY.sklejka : KOLOR_WODY.zwykly;
         U.uKolorWody.value.copy(new T.Color(kolorWody).convertSRGBToLinear()).multiplyScalar(jasnWody);
         woda(sk ? 'szklana' : 'realna', 1);
+        efektAkt('sklejka');
         return sk ? 'sklejka' : 'zwykly';
       },
       swiatlo: swiatlo, przewyzszenie: przewyzszenie, pick: pick,
-      // cienie z mapy horyzontu (A3): wgranie mapy i zezwolenie widoku (animacje: false) → czy cienie są czynne
-      horyzont: horyzont, cienieHor: function (wl) { if (wl != null) hor.zezwolenie = !!wl; return cienieHorAkt(); },
-      // smugi pasatu (A2): zezwolenie widoku (przycisk „Wiatr”, animacje: false) i liczba linii (jakość) → czy widoczne
-      wiatr: function (wl, n) { if (wl != null) wiatrSt.zezwolenie = !!wl; if (n != null) zbudujSmugi(n); return wiatrAkt(); },
+      // cienie z mapy horyzontu (A3): wgranie mapy; cienieHor(wl) — hak sondy (znany pozytyw klina) → czy cienie są czynne
+      horyzont: horyzont, cienieHor: function (wl) { if (wl != null) hor.zezwolenie = !!wl; return efektAkt('cienieHor'); },
+      // smugi pasatu (A2): przycisk „Wiatr” widoku i liczba linii poza jakością „lekka” → czy widoczne
+      wiatr: function (wl, n) {
+        if (wl != null) wiatrSt.zezwolenie = !!wl;
+        if (n != null) wiatrSt.nPelna = Math.max(0, Math.floor(+n || 0));
+        return efektAkt('wiatr');
+      },
+      // efekty makiety (EFEKTY_MAKIETY): efektyDzis(false) — animacje A1–A5 gaszą wpisy `dzis` (jedno wołanie zamiast per efekt)
+      // → czy „dziś” (zezwolenie i brak czasu geologicznego); jakosc('lekka') — wariant lekki każdego wpisu
+      efektyDzis: function (wl) {
+        if (wl != null) { efSt.zezwolenie = !!wl; efektyAkt(); }
+        return efSt.zezwolenie && !(ewo.Ma > 0);
+      },
+      jakosc: function (j) {
+        if (j != null) { efSt.jakosc = j === 'lekka' ? 'lekka' : 'pelna'; efektyAkt(); }
+        return efSt.jakosc;
+      },
       stozekTeide: function () { return stozek; }, podswietl: podswietl, najedz: najedz, kotwica: kotwica, animuj: animuj, zwolnij: zwolnij,
       czas: czasGeo, efekty: efekty, renderer: renderer,
       // dane czasu geologicznego wyspy (A1: szczyty jednostek) — przygotowuje je przy pierwszym wołaniu
@@ -2232,13 +2346,18 @@
           podswietlona: podswietlona, najechana: najechana, etykiety: piny.filter(function (g) { return g.userData.pin.widoczna; }).length,
           wierzcholki: wierzcholki, dysk_km: Rdysku, lod: krok === 1 ? 'pelny' : 'lekki', czasMa: ewo.Ma, przygaszenie: przygaszenie,
           cienieHor: UH.uCienieHor.value > 0.5, stuk: U.uStuk.value.w > 0.5, wiatr: !!(grupaWiatru && grupaWiatru.visible), wiatrLinie: wiatrSt.n, wiatrMs: wiatrSt.ms,
-          kurz: U.uKurzGrubosc.value > 0, kurzGrubosc: U.uKurzGrubosc.value };
+          kurz: U.uKurzGrubosc.value > 0, kurzGrubosc: U.uKurzGrubosc.value,
+          // EFEKTY_MAKIETY: { id: czy rysowany } (obsługa wołana na nowo — stan bieżący, np. pierścień stuknięcia po 1,2 s),
+          // jakość sceny i efekty w wariancie lekkim (id wpisów z lekki ≠ 'bez zmian' przy jakości „lekka”)
+          efektyMakiety: efektyAkt(), jakosc: efSt.jakosc,
+          lekkie: EFEKTY_MAKIETY.filter(function (ef) { return !!stanEfektu(ef, kontekstEfektow()).lekki; }).map(function (ef) { return ef.id; }) };
       }
     };
   }
 
   var api = { zbuduj: zbuduj, odlegloscOdBrzegu: odlegloscOdBrzegu, nawietrznosc: nawietrznosc, indeksyJednostek: indeksyJednostek,
     liniaPrzekroju: liniaPrzekroju, wysokoscTrojkatna: wysokoscTrojkatna, zbudujPoziom: zbudujPoziom, prostokat: prostokat,
-    kierunekSlonca: kierunekSlonca, PORY: PORY, GLSL_WSPOLNE: GLSL_WSPOLNE, GLSL_CHMURY_A4: GLSL_CHMURY_A4, STROP_CHMUR_KM: STROP_CHMUR_KM };
+    kierunekSlonca: kierunekSlonca, PORY: PORY,
+    EFEKTY_MAKIETY: EFEKTY_MAKIETY, bledyEfektu: bledyEfektu, stanEfektu: stanEfektu, zastosujEfekty: zastosujEfekty, GLSL_WSPOLNE: GLSL_WSPOLNE, GLSL_CHMURY_A4: GLSL_CHMURY_A4, STROP_CHMUR_KM: STROP_CHMUR_KM };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GeologiaScena = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,29 +63,33 @@
    `&pogoda=pogodnie|chmury|kalima` (hash makiety i hak smoke). stan().pora | pogoda | slonce, diagnostyka().swiatlo.
    Materiał (Task B1): grupa „Materiał” — „Zwykły” (domyślny po każdym wejściu; „Teren” to już przycisk grupy „Barwy”)
    i „Sklejka” (warstwy z geologia/sklejka.js, ocean-żywica). Barwy działają na obu. Adres `&material=sklejka` (hash
-   makiety; zapytanie — hak smoke i pomiar wydajności), stan().material. Animacje A1–A5 (hak &anim) wymuszają wodę ujęcia
+   makiety; zapytanie — tylko hak smoke), stan().material. Animacje A1–A5 (hak &anim) wymuszają wodę ujęcia
    także przy zmianie materiału w ich trakcie; nowa budowa makiety najpierw kładzie wodę materiału.
    Hak smoke `&przew=1|1.5|3`: przewyższenie przed markerem (warstwy sklejki zgodne ze skalą Y). W smoke makiety tuż przed
    markerem linia `GEOLOGIA_STAN_MAKIETY {json}` (materiał, przewyższenie, krok sklejki, cienie z horyzontu, smugi) — sprawdza ją
    smoke-geologia.mjs.
    Cienie z mapy horyzontu (Task A3): horyzont.json + horyzont-*.png miejsca wczytywane po wejściu w makietę (bez blokowania
    budowy; smoke czeka na nie przed markerem), rozpakowane bajt w bajt (DecompressionStream, bez kanwy i zarządzania
-   kolorem), sumy kontrolne z JSON → sc.horyzont(mapa). Animacje A1–A5 wyłączają cienie (sc.cienieHor(false)), czas
-   geologiczny wyłącza je w scenie. W grupie „Pora dnia” przycisk „Cień Teide” (title: „Dziś najdłuższy cień: rano HH:MM,
+   kolorem), sumy kontrolne z JSON → sc.horyzont(mapa). Animacje A1–A5 i czas geologiczny gaszą je w scenie
+   (sc.efektyDzis(false), sc.czas), jakość „lekka” je wyłącza. W grupie „Pora dnia” przycisk „Cień Teide” (title: „Dziś najdłuższy cień: rano HH:MM,
    wieczorem HH:MM (Słońce 2° nad horyzontem)” z GeologiaHoryzont.chwileCienia — R13: najdłuższy WIDOCZNY cień) — klik
    ustawia porę wieczorną po 12:00 czasu wyspy, inaczej poranną. Na morzu i stropie chmur cień Teide z modelu stożka
    (sc.stozekTeide()). Hak smoke `&data=RRRR-MM-DD`: dzień, w którym liczy się pora z adresu i przycisk.
    Smugi pasatu (Task A2): przycisk „Wiatr” w grupie „Warstwy” (domyślnie włączony po każdym wejściu; adres `&wiatr=0`
-   w hashu makiety i w zapytaniu — hak smoke, pomiar) → sc.wiatr(wl, n); liczba linii z jakości (GeologiaWiatr.LICZBA,
-   przejście na „lekka” przebudowuje warstwę raz). Animacje A1–A5 chowają smugi, czas geologiczny chowa je w scenie;
+   w hashu makiety, w zapytaniu tylko w smoke) → sc.wiatr(wl, n); siatka lekka (telefon) od razu GeologiaWiatr.LICZBA.lekka,
+   przejście na „lekka” przebudowuje warstwę raz w scenie. Animacje A1–A5 i czas geologiczny chowają smugi w scenie;
    przy widocznych smugach w stopce plakietka SCHEMAT. stan().wiatr = przycisk, stan().scena.wiatr = warstwa widoczna.
    Kurz kalimy do starcia (Task C1 — geologia/kurz.js, schemat): przy pogodzie „Kalima” rdzawy pył narasta w 20 s; przycisk
-   „Zetrzyj” (grupa „Pogoda”, tylko przy kalimie, aria-pressed) przestawia gesty sterowania — jeden palec / lewy przycisk
-   ściera, dwa palce / prawy przycisk obracają; po wyłączeniu (także przez wyjście z kalimy) wracają domyślne. Maska godzin
+   „Zetrzyj” (grupa „Pogoda”, tylko przy kalimie i „dziś” — bez czasu geologicznego i animacji, aria-pressed) przestawia
+   gesty sterowania — jeden palec / lewy przycisk ściera, dwa palce / prawy przycisk obracają; po wyłączeniu (także przez
+   wyjście z kalimy, czas geologiczny i animację) wracają domyślne. Maska godzin
    starcia w localStorage ('geologia-kurz', zapis co 2 s, przy wyjściu i pagehide; bez magazynu — tylko w sesji karty),
    starte miejsca odrastają w 72 h. W smoke bez magazynu i od razu pełna grubość; GEOLOGIA_STAN_MAKIETY niesie kurz.widoczny
    i scena.kurz. stan().kurz = { widoczny, tryb, starte, grubosc, magazyn }; haki sondy Geologia.kurz({ tryb, przesunH }),
    Geologia.sterowanie().
+   Efekty makiety (GeologiaScena.EFEKTY_MAKIETY — mechanizm, nie egzemplarz): widok nie gasi ich po nazwie. Animacje A1–A5
+   wołają sc.efektyDzis(false), jakość „lekka” — sc.jakosc('lekka') (scena buduje się od razu z bieżącą jakością); smoke
+   dostaje w GEOLOGIA_STAN_MAKIETY scena.efektyMakiety, scena.jakosc i scena.lekkie.
    Tekst z danych trafia do DOM wyłącznie przez textContent. Błędy własne: prefiks „Geologia: ”,
    ostrzeżenia nie będące błędem: „Geologia/uwaga: ”. */
 (function () {
@@ -404,7 +408,7 @@
     ui.bChmury.setAttribute('aria-pressed', String(mks.pogoda === 'chmury'));
     ui.bKalima.setAttribute('aria-pressed', String(mks.pogoda === 'kalima'));
     ui.bPogodnie.setAttribute('aria-pressed', String(mks.pogoda === 'pogodnie'));
-    ui.bZetrzyj.hidden = mks.pogoda !== 'kalima' || st.tryb !== 'makieta';
+    ui.bZetrzyj.hidden = !zetrzyjDostepne();
     ui.bZetrzyj.setAttribute('aria-pressed', String(kz.tryb));
     ui.bStale.setAttribute('aria-pressed', String(mks.pora === null));
     ui.bTeraz.setAttribute('aria-pressed', String(mks.pora === 'teraz'));
@@ -549,14 +553,16 @@
         var sm = window.Geologia.stan(), ss = sm.scena || {};
         console.log('GEOLOGIA_STAN_MAKIETY ' + JSON.stringify({ material: sm.material, przewyzszenie: sm.przewyzszenie,
           scena: { material: ss.material, przewyzszenie: ss.przewyzszenie, krokSklejki_m: ss.krokSklejki_m, cienieHor: ss.cienieHor,
-            wiatr: ss.wiatr, wiatrLinie: ss.wiatrLinie, wiatrMs: ss.wiatrMs, kurz: ss.kurz },
+            wiatr: ss.wiatr, wiatrLinie: ss.wiatrLinie, wiatrMs: ss.wiatrMs, kurz: ss.kurz,
+            efektyMakiety: ss.efektyMakiety, jakosc: ss.jakosc, lekkie: ss.lekkie },
           kurz: { widoczny: sm.kurz.widoczny, tryb: sm.kurz.tryb } }));
       }
       console.log('GEOLOGIA_READY ' + gotowosc); gotowosc = null;
     }
     rafId = requestAnimationFrame(krok);
   }
-  // Jakość: fps < 30 przez 2 s (poza smoke i hakiem &jakosc=pelna) → piksele 1:1. Siatka terenu (lod) zostaje.
+  // Jakość: fps < 30 przez 2 s (poza smoke i hakiem &jakosc=pelna) → piksele 1:1 i wariant lekki efektów makiety. Siatka
+  // terenu (lod) zostaje.
   function pilnujJakosci(teraz) {
     fpsOkno.n++;
     if (!fpsOkno.t0) { fpsOkno.t0 = teraz; return; }
@@ -566,7 +572,8 @@
     if (slabe >= 2 && jakosc === 'pelna' && !wymusPelna) {
       jakosc = 'lekka';
       gl.renderer.setPixelRatio(1); gl.w = 0; dopasuj();
-      if (mk) mk.sc.wiatr(null, liczbaSmug());     // Task A2 (R4): mniej smug w jakości „lekka” — jedna przebudowa geometrii
+      // wariant lekki efektów makiety (GeologiaScena.EFEKTY_MAKIETY: bez cieni z horyzontu, fale bez grzbietów, LICZBA.lekka smug)
+      if (mk) mk.sc.jakosc('lekka');
     }
   }
 
@@ -679,12 +686,12 @@
   }
   function zbudujMakiete(rz) {
     var sc = S.zbuduj(T, gl.renderer, { siatka: rz.wyspa, poziomy: { archipelag: rz.archipelag, wstawki: rz.wstawki },
-      dane: window.GeologiaTeneryfa || {}, lod: lod(), przewyzszenie: mks.przew, wiatrLinie: liczbaSmug() });
+      dane: window.GeologiaTeneryfa || {}, lod: lod(), przewyzszenie: mks.przew, jakosc: jakosc, wiatrLinie: liczbaSmug() });
     mk = { sc: sc, ster: null, rz: rz, maxDyst: 500, lot: null };
     sc.kamera.aspect = (gl.w || 16) / (gl.h || 9); sc.kamera.updateProjectionMatrix();
     sc.kolorowanie(mks.kolorowanie);
     sc.material(mks.material);          // Task B1: warstwy i woda materiału (animacja z haka niżej nadpisze wodę swoją)
-    sc.wiatr(mks.wiatr && !mks.anim);   // Task A2: smugi pasatu (animacja z haka niżej je chowa)
+    sc.wiatr(mks.wiatr);                // Task A2: smugi pasatu (animacja z haka niżej gasi je w scenie — efektyDzis)
     zastosujNiebo();                    // pora i pogoda (Task 8e); bez parametrów — to samo światło co budowa sceny
     if (T.OrbitControls) utworzSterowanie(); else console.warn('Geologia/uwaga: brak OrbitControls — makieta bez obracania kamerą');
     zwinPasek((mks.turystyka || mks.wulkany) && waskiEkran());     // stan paska ze stanu warstw przy każdym wejściu, zanim policzymy kadr
@@ -715,8 +722,9 @@
       if (smoke) gotowosc = miejsce + ' makieta';
     });
   }
-  // Task A2 (R4): liczba smug pasatu z jakości (pełna 4000, lekka 2000 — telefon 2–4 tys.)
-  function liczbaSmug() { var Wt = window.GeologiaWiatr; return Wt ? Wt.LICZBA[jakosc] || Wt.LICZBA.pelna : 0; }
+  // Task A2 (R4): liczba smug pasatu poza jakością „lekka” (tę scena stosuje sama): siatka lekka (telefon) od razu
+  // LICZBA.lekka — bez budowy 4000 linii i przebudowy po 2 s (recenzja końcowa, drobne 7)
+  function liczbaSmug() { var Wt = window.GeologiaWiatr; return Wt ? Wt.LICZBA[lod() === 'lekki' ? 'lekka' : 'pelna'] : 0; }
   function zwolnijMakiete() {
     budowa++;
     zwolnijLektorMakiety();
@@ -878,10 +886,10 @@
     odswiezNarzedzia(); adres();
     return mks.material;
   }
-  // Task A2: smugi pasatu — przycisk „Wiatr”; w trakcie animacji A1–A5 zostają schowane (kadr ujęcia filmu)
+  // Task A2: smugi pasatu — przycisk „Wiatr”; w trakcie animacji A1–A5 scena trzyma je zgaszone (efektyDzis — kadr ujęcia filmu)
   function ustawWiatr(wl) {
     mks.wiatr = wl !== false;
-    if (mk) mk.sc.wiatr(mks.wiatr && !mks.anim);
+    if (mk) mk.sc.wiatr(mks.wiatr);
     odswiezNarzedzia(); adres();
     return mks.wiatr;
   }
@@ -902,6 +910,9 @@
   function ustawCzas(Ma, zSuwaka) {
     mks.czas = Math.max(0, Math.min(M0_CZASU, +Ma || 0));
     if (mk) mk.sc.czas(mks.czas);
+    // Task C1 (recenzja końcowa, drobne 4): przy czasie geologicznym kurzu nie ma — „Zetrzyj” znika, tryb ścierania się kończy
+    if (kz.tryb && !zetrzyjDostepne()) ustawScieranie(false);
+    if (ui) ui.bZetrzyj.hidden = !zetrzyjDostepne();
     if (!zSuwaka && ui) ui.czasSuwak.value = String(Math.round(window.Animacje.osV(mks.czas, M0_CZASU) * 1000));
     pokazCzas(mks.czas, false);
     if (ui) ui.czasSuwak.setAttribute('aria-valuetext', tekstCzasu(mks.czas));
@@ -937,8 +948,11 @@
     var K = KADRY_ANIM[nazwa], sc = mk.sc, e = sc.przewyzszenie(), D = window.GeologiaTeneryfa || {};
     var c = (D.czesci || []).filter(function (x) { return x.id === K.cel; })[0], p = c ? Teren.doLokalnych(null, c.lonLat[0], c.lonLat[1]) : [0, 0];
     sc.swiatlo(K.swiatlo); sc.woda(K.woda, 1); sc.kolorowanie('krajobraz');      // ujęcia filmu: barwy modelu krajobrazu (R4)
-    sc.cienieHor(false);                // światło ujęcia filmu — bez cieni z mapy horyzontu (Task A3, Review Focus 1)
-    sc.wiatr(false);                    // i bez smug pasatu (Task A2, Review Focus 1)
+    // światło ujęcia filmu — bez efektów dzisiejszej powierzchni (EFEKTY_MAKIETY z dzis: cienie z horyzontu, smugi, kurz;
+    // Review Focus 1); tryb „Zetrzyj” kończy się razem z kurzem (recenzja końcowa, drobne 4)
+    sc.efektyDzis(false);
+    if (kz.tryb) ustawScieranie(false);
+    if (ui) ui.bZetrzyj.hidden = !zetrzyjDostepne();
     sc.kamera.fov = K.fov; sc.kamera.updateProjectionMatrix();
     var czesci = sc.scena.getObjectByName('czesci'); if (czesci) czesci.visible = false;
     // kadr ujęcia może patrzeć w górę (A5: niebo nad Teide z podnóża) — limit makiety „nie spod poziomu celu” nie obowiązuje
@@ -1760,7 +1774,7 @@
     if (!Kz) return;
     var tn = performance.now(), kal = mks.pogoda === 'kalima';
     if (kal !== kz.kalima) { kz.kalima = kal; kz.t0 = tn; }
-    var wl = kal && !mks.anim;
+    var wl = kal;                       // czas geologiczny i animacje A1–A5 gasi scena (EFEKTY_MAKIETY: kurz „dziś”)
     kz.glob = !wl ? 0 : smoke ? 1 : Math.min(1, (tn - kz.t0) / NARASTANIE_MS);
     var o = { widoczny: wl, gruboscGlob: kz.glob };
     if (wl && maskaKurzu() && (kz.zmiana || !kz.g || tn - kz.tOdrostu >= ODROST_MS)) {
@@ -1771,9 +1785,11 @@
     kz.rysowany = sc.kurz(o);
     if (kz.brudny && tn - kz.tZapisu >= ZAPIS_MS) zapiszKurz();
   }
+  // „Zetrzyj” tylko przy kalimie w makiecie i „dziś” (bez czasu geologicznego i animacji — wtedy kurzu nie ma)
+  function zetrzyjDostepne() { return mks.pogoda === 'kalima' && st.tryb === 'makieta' && !!mk && mk.sc.efektyDzis(); }
   // przycisk „Zetrzyj”: przestawia gesty sterowania (brief C1) i zapamiętuje domyślne, by je przywrócić
   function ustawScieranie(wl) {
-    wl = !!wl && !!mk && mks.pogoda === 'kalima';
+    wl = !!wl && !!mk && mks.pogoda === 'kalima' && mk.sc.efektyDzis();   // kurz leży na dzisiejszej powierzchni
     var s = mk && mk.ster;
     if (s && wl && !kz.ster0) {
       kz.ster0 = { ONE: s.touches.ONE, TWO: s.touches.TWO, LEFT: s.mouseButtons.LEFT, RIGHT: s.mouseButtons.RIGHT };
@@ -2104,10 +2120,11 @@
     if (wS.indexOf('wulkany') >= 0) { mks.wulkany = true; if (mk) ustawWulkany(true); }
     if (tryb === 'makieta' && s.pora) mks.pora = poraZAdresu(s.pora);
     if (tryb === 'makieta' && s.pogoda) mks.pogoda = s.pogoda;
-    // materiał z hasha; zapytanie (`?…&material=sklejka`) niesie go też bez smoke — pomiar wydajności (scripts/pomiar-makiety.mjs)
-    if (tryb === 'makieta' && (s.material === 'sklejka' || zap.material === 'sklejka')) { mks.material = 'sklejka'; if (mk) ustawMaterial('sklejka'); }
-    // Task A2: smugi wyłączone z hasha (&wiatr=0) albo z zapytania (hak smoke, pomiar wydajności)
-    if (tryb === 'makieta' && (s.wiatr === false || zap.wiatr === false)) { mks.wiatr = false; if (mk) ustawWiatr(false); }
+    // materiał z hasha; z zapytania (`?…&material=sklejka`) tylko w smoke — pomiar wydajności niesie stan w hashu
+    // (scripts/pomiar-makiety.mjs --hash material=sklejka; recenzja końcowa, drobne 5)
+    if (tryb === 'makieta' && (s.material === 'sklejka' || smoke && zap.material === 'sklejka')) { mks.material = 'sklejka'; if (mk) ustawMaterial('sklejka'); }
+    // Task A2: smugi wyłączone z hasha (&wiatr=0) albo z zapytania w smoke (hak smoke)
+    if (tryb === 'makieta' && (s.wiatr === false || smoke && zap.wiatr === false)) { mks.wiatr = false; if (mk) ustawWiatr(false); }
     korzen.hidden = false;
     try {
       zapewnijGL();

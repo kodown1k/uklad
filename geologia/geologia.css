@@ -143,9 +143,11 @@
   .ge-legenda { bottom: 40px; max-height: 40%; }
   .ge-suwak { width: 80px; }
   /* pora: suwak na całą szerokość wiersza paska, cel palca ≥ 44 px wysokości; etykieta obok */
-  /* runda 1 (M-2): Stałe, Teraz i suwak w jednym wierszu, etykieta pod suwakiem — pasek niższy o ok. 25 px */
-  .ge-grupa-pora { flex: 1 1 100%; flex-wrap: nowrap; }
-  .ge-pora { flex: 1 1 auto; flex-direction: column; align-items: stretch; gap: 0; }
+  /* runda 1 (M-2): etykieta pod suwakiem. Recenzja końcowa „Makieta żyje” (Ważne 1): od „Cień Teide” (Task A3) Stałe / Teraz /
+     Cień Teide nie mieszczą się w jednym wierszu z suwakiem (podpis „19:00 · Słońce 11° pod horyzontem” wystawał poza pasek) —
+     przyciski w pierwszym wierszu, suwak z podpisem na całą szerokość w drugim */
+  .ge-grupa-pora { flex: 1 1 100%; flex-wrap: wrap; }
+  .ge-pora { flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: 0; }
   #geologia .ge-pora-suwak { width: auto; min-width: 0; height: 44px; }
   .ge-pora-wart { font-size: 10.5px; }
 }

@@ -173,10 +173,10 @@
       widok: WIDOKI.indexOf(wi) >= 0 ? wi : null,
       pora: pora(wart('pora')), pogoda: pogoda(wart('pogoda')),
       lektor: wart('lektor') === 'lokalny' ? 'lokalny' : null,
-      // Task B1: materiał (hak smoke i pomiar wydajności — oba niosą stan w zapytaniu) i hak przewyższenia (tylko wartości paska)
+      // Task B1: materiał (widok czyta go z zapytania tylko w smoke; pomiar wydajności — w hashu) i hak przewyższenia (tylko wartości paska)
       material: material(wart('material')),
       przew: PRZEWYZSZENIA.indexOf(pw) >= 0 ? pw : null,
-      // Task A2: wyłączenie smug pasatu (hak smoke i pomiar wydajności)
+      // Task A2: wyłączenie smug pasatu (z zapytania widok czyta je tylko w smoke)
       wiatr: wiatr(wart('wiatr')),
       // Task A3 (R13): dzień pory w smoke (RRRR-MM-DD → południe UTC tego dnia [ms]); zła data → null
       data: dataSmoke(wart('data'))
