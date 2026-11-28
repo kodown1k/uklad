@@ -336,22 +336,39 @@
   // Czas geologiczny na GPU — ten sam rachunek co Ewolucja.wysokoscKomorki (geologia/ewolucja.js; zmiana tu = zmiana tam).
   // uEwoO[k] = (od — odMa albo początek fazy podwodnej z Ewolucja.parametry(), doMa, zapadniecie.Ma | −1, wypelnienie_m), uEwoP[k] = (podłoże k+1 | 0, podloze.wys_m, R_km, ma centrum),
   // uEwoC[k] = centrum w układzie lokalnym [km]. Podłoże rozwinięte o jeden poziom (test danych pilnuje, że więcej nie ma).
-  var MAX_JEDN_GPU = 16;
-  var GLSL_EWOLUCJA = [
-    'uniform float uEwoMa; uniform float uEwoDno; uniform vec4 uEwoO[' + MAX_JEDN_GPU + ']; uniform vec4 uEwoP[' + MAX_JEDN_GPU + ']; uniform vec2 uEwoC[' + MAX_JEDN_GPU + '];',
-    'float geEwoPostep(int k, float t, vec2 xz) {',
-    '  vec4 o = uEwoO[k]; vec4 p = uEwoP[k];',
+  // 12 (danych 11): tablice uEwoO/P/C zajmują we fragmencie wody do 12 + 12 + 12 wektorów (z góry: element tablicy = wiersz) —
+  // program wody szacowany z góry na 55 z 64 wektorów uniformów fragmentu najsłabszego WebGL1 (sonda `--tylko webgl1`; test
+  // danych: jednostek ≤ limit)
+  var MAX_JEDN_GPU = 12;
+  // Odczyt jednostki k (o, p, c naraz): GLSL ES 1.0 (WebGL1), Appendix A — w shaderze FRAGMENTU tablicę uniformów wolno
+  // indeksować tylko wyrażeniem stałym albo indeksem pętli (ANGLE: „Index expression can only contain const or loop symbols”,
+  // shader wody się nie kompilował — morze znikało). Fragment (woda) bierze więc element pętlą o stałej granicy, jedną na
+  // trzy tablice; wierzchołek (teren, głębia cienia) indeksuje wprost — w shaderze wierzchołków Appendix A dopuszcza każdy
+  // indeks tablicy uniformów, a pętla kosztowałaby tam do 9 × MAX_JEDN_GPU obrotów na wierzchołek. Wartości te same → obraz WebGL2 bez zmian.
+  // Każda inna tablica we fragmencie (i lokalna gdziekolwiek) — też tylko indeksem pętli; sprawdza to `probe-geologia --tylko webgl1`.
+  function glslEwolucji(fragment) {
+    var odczyt = fragment ? [
+      'void geEwoJedn(int k, out vec4 o, out vec4 p, out vec2 c) {',
+      '  o = vec4(0.0, 0.0, -1.0, 0.0); p = vec4(0.0); c = vec2(0.0);',
+      '  for (int i = 0; i < ' + MAX_JEDN_GPU + '; i++) { if (i == k) { o = uEwoO[i]; p = uEwoP[i]; c = uEwoC[i]; break; } }',
+      '}'
+    ] : ['void geEwoJedn(int k, out vec4 o, out vec4 p, out vec2 c) { o = uEwoO[k]; p = uEwoP[k]; c = uEwoC[k]; }'];
+    return [
+    'uniform float uEwoMa; uniform float uEwoDno; uniform vec4 uEwoO[' + MAX_JEDN_GPU + ']; uniform vec4 uEwoP[' + MAX_JEDN_GPU + ']; uniform vec2 uEwoC[' + MAX_JEDN_GPU + '];'
+    ].concat(odczyt, [
+    'float geEwoPostepJ(vec4 o, vec4 p, vec2 c, float t, vec2 xz) {',
     '  float q = clamp((o.x - t) / max(o.x - o.y, 1e-6), 0.0, 1.0);',
-    '  if (p.w > 0.5) q = clamp((q - OPOZ_EWO * clamp(length(xz - uEwoC[k]) / max(p.z, 1e-3), 0.0, 1.0)) / (1.0 - OPOZ_EWO), 0.0, 1.0);',
+    '  if (p.w > 0.5) q = clamp((q - OPOZ_EWO * clamp(length(xz - c) / max(p.z, 1e-3), 0.0, 1.0)) / (1.0 - OPOZ_EWO), 0.0, 1.0);',
     '  return q * q * (3.0 - 2.0 * q);',
     '}',
+    'float geEwoPostep(int k, float t, vec2 xz) { vec4 o, p; vec2 c; geEwoJedn(k, o, p, c); return geEwoPostepJ(o, p, c, t, xz); }',
     'float geEwoWzrost(int k, float h, vec2 xz, out float podst) {',
-    '  vec4 o = uEwoO[k]; vec4 p = uEwoP[k];',
+    '  vec4 o, p; vec2 c; geEwoJedn(k, o, p, c);',
     '  float X = h + ((o.z >= 0.0 && uEwoMa > o.z) ? o.w * clamp(1.0 + h / WYP_ZANIK, 0.0, 1.0) : 0.0);',
     '  float b = min(uEwoDno, X);',
     '  podst = -1e9;',
     '  if (p.x > 0.5) { int j = int(p.x + 0.5) - 1; float Y = min(X, p.y); float bj = min(uEwoDno, Y); b = bj + geEwoPostep(j, uEwoMa, xz) * (Y - bj); podst = b; }',
-    '  return b + geEwoPostep(k, uEwoMa, xz) * (X - b);',
+    '  return b + geEwoPostepJ(o, p, c, uEwoMa, xz) * (X - b);',
     '}',
     // lab = (jednostka, druga jednostka — stok albo pas granicy na lądzie, waga pierwszej 0…1, oddalenie stoku od brzegu 0…1)
     // — tekstura przynależności RGBA8
@@ -370,8 +387,10 @@
     '  return r <= 0.0 ? min(r, -MORZE_POD) : r;',                          // nic w (−12 m; 0] — z-fighting z taflą
     '}',
     'vec4 geEwoLab(vec4 t) { return vec4(floor(t.r * 255.0 + 0.5), floor(t.g * 255.0 + 0.5), t.b, t.a); }'
-  ].join('\n').replace(/OPOZ_EWO/g, (Ew ? Ew.OPOZNIENIE : 0.5).toFixed(4)).replace(/STOK_EWO/g, (Ew ? Ew.STOK_M : 1000).toFixed(1))
-    .replace(/WYP_ZANIK/g, (Ew ? Ew.WYP_ZANIK_M : 500).toFixed(1)).replace(/MORZE_POD/g, (Ew ? Ew.MORZE_POD_M : 12).toFixed(1));
+    ]).join('\n').replace(/OPOZ_EWO/g, (Ew ? Ew.OPOZNIENIE : 0.5).toFixed(4)).replace(/STOK_EWO/g, (Ew ? Ew.STOK_M : 1000).toFixed(1))
+      .replace(/WYP_ZANIK/g, (Ew ? Ew.WYP_ZANIK_M : 500).toFixed(1)).replace(/MORZE_POD/g, (Ew ? Ew.MORZE_POD_M : 12).toFixed(1));
+  }
+  var GLSL_EWOLUCJA = glslEwolucji(false), GLSL_EWOLUCJA_FRAG = glslEwolucji(true);
   // Wierzchołek terenu w chwili uEwoMa (wstawiany po begin_vertex): wysokość, współczynnik nachylenia dla mapy normalnych
   // (dzisiejsze normalne z gradientem × dH/dh — dno chwili jest płaskie) i „żar” komórki w trakcie wzrostu (A1).
   // Krawędź kafla wyspy (8 km) wraca do dzisiejszej wysokości — styk z archipelagiem bez uskoku.
@@ -642,7 +661,7 @@
     'varying vec3 vSwiat;',
     GLSL_WSPOLNE,
     GLSL_MGIELKA,
-    GLSL_EWOLUCJA,
+    GLSL_EWOLUCJA_FRAG,
     Hor.GLSL_SLONCE, Hor.GLSL_STOZEK,
     'vec2 geUv(vec2 xz, vec4 r, vec2 n) { vec2 f = (xz - r.xy) / (r.zw - r.xy); return (f * (n - 1.0) + 0.5) / n; }',
     'bool geW(vec2 xz, vec4 r) { return xz.x >= r.x && xz.x <= r.z && xz.y >= r.y && xz.y <= r.w; }',
@@ -983,6 +1002,13 @@
       return efSt.ost[id];
     }
     var flt = renderer.extensions && renderer.extensions.has && renderer.extensions.has('OES_texture_float_linear');
+    // WebGL1 (urządzenie bez WebGL2): formaty RG/R i mipmapy tekstur o boku innym niż potęga 2 istnieją tylko w WebGL2 —
+    // tekstury danych dostają wtedy odpowiedniki WebGL1 (niżej); ścieżka WebGL2 bez zmian (sonda `--tylko webgl1`).
+    var webgl2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
+    // WebGL1 bez OES_texture_float (rzadkie): tekstura wysokości wody (float) nie powstanie — morze bez głębi i piany; nie po cichu
+    if (!webgl2 && !(renderer.extensions && renderer.extensions.has && renderer.extensions.has('OES_texture_float'))) {
+      console.warn('Geologia/uwaga: WebGL1 bez OES_texture_float — tekstura wysokości wody nie powstanie, morze będzie bez głębi i piany przy brzegu.');
+    }
     var jednostki = dane.jednostki || [];
     var iMloda = 0;
     jednostki.forEach(function (j, k) { if (j.id === 'teide-pico-viejo') iMloda = k + 1; });
@@ -1152,11 +1178,13 @@
 
     [arch, wyspa].forEach(function (P) { if (P) P.hsPrzed = null; });
     archPrzed = wyspaPrzed = null;
+    // WebGL1: RG32F nie istnieje (texImage2D: INVALID_VALUE — tekstura pusta, morze bez głębi) — RGBA float (OES_texture_float),
+    // shader czyta tylko .rg
     function teksturaWysokosci(P) {
-      var d = new Float32Array(P.w * P.h * 2);
-      for (var i = 0; i < P.w * P.h; i++) { d[i * 2] = P.s.wys[i]; d[i * 2 + 1] = Math.min(P.odl[i], 500); }
-      var t = z(new T.DataTexture(d, P.w, P.h, T.RGFormat, T.FloatType));
-      t.internalFormat = 'RG32F';
+      var k = webgl2 ? 2 : 4, d = new Float32Array(P.w * P.h * k);
+      for (var i = 0; i < P.w * P.h; i++) { d[i * k] = P.s.wys[i]; d[i * k + 1] = Math.min(P.odl[i], 500); }
+      var t = z(new T.DataTexture(d, P.w, P.h, webgl2 ? T.RGFormat : T.RGBAFormat, T.FloatType));
+      if (webgl2) t.internalFormat = 'RG32F';
       t.magFilter = t.minFilter = flt ? T.LinearFilter : T.NearestFilter;
       t.generateMipmaps = false; t.needsUpdate = true;
       return t;
@@ -1175,9 +1203,12 @@
     // siatki i granicy `discard` nie pokrywa się co do piksela). polygonOffset odpadł: przy patrzeniu stycznym jego człon
     // nachylenia to setki metrów i płytkie dno wstawki wychodziło nad taflę.
     function zakladka(r, m) { return { x0: r.x0 + m, z0: r.z0 + m, x1: r.x1 - m, z1: r.z1 - m }; }
+    // WebGL1: mipmapy tylko dla boków 2^n (inaczej r128 sam zdejmuje je z ostrzeżeniem — ten sam obraz, tu bez ostrzeżenia);
+    // indeksy jednostek R8 jako Luminance (RedFormat w r128 tylko w WebGL2; shader czyta .r)
     function siatkaPoziomu(P, wyciecia, cien) {
-      P.tNorm = z(teksturaPoziomu(T, P.normalne, P, T.RGBAFormat, T.UnsignedByteType, 'mip'));
-      P.tInd = P.indeksy ? z(teksturaPoziomu(T, P.indeksy, P, T.RedFormat, T.UnsignedByteType, false)) : null;
+      var mip = webgl2 || (T.MathUtils.isPowerOfTwo(P.w) && T.MathUtils.isPowerOfTwo(P.h)) ? 'mip' : true;
+      P.tNorm = z(teksturaPoziomu(T, P.normalne, P, T.RGBAFormat, T.UnsignedByteType, mip));
+      P.tInd = P.indeksy ? z(teksturaPoziomu(T, P.indeksy, P, webgl2 ? T.RedFormat : T.LuminanceFormat, T.UnsignedByteType, false)) : null;
       P.mat = materialTerenu(P, P.tNorm, P.tInd, wyciecia);
       P.geo = z(geometriaSiatki(T, P));
       P.mesh = new T.Mesh(P.geo, P.mat);
@@ -2358,6 +2389,6 @@
   var api = { zbuduj: zbuduj, odlegloscOdBrzegu: odlegloscOdBrzegu, nawietrznosc: nawietrznosc, indeksyJednostek: indeksyJednostek,
     liniaPrzekroju: liniaPrzekroju, wysokoscTrojkatna: wysokoscTrojkatna, zbudujPoziom: zbudujPoziom, prostokat: prostokat,
     kierunekSlonca: kierunekSlonca, PORY: PORY,
-    EFEKTY_MAKIETY: EFEKTY_MAKIETY, bledyEfektu: bledyEfektu, stanEfektu: stanEfektu, zastosujEfekty: zastosujEfekty, GLSL_WSPOLNE: GLSL_WSPOLNE, GLSL_CHMURY_A4: GLSL_CHMURY_A4, STROP_CHMUR_KM: STROP_CHMUR_KM };
+    EFEKTY_MAKIETY: EFEKTY_MAKIETY, bledyEfektu: bledyEfektu, stanEfektu: stanEfektu, zastosujEfekty: zastosujEfekty, GLSL_WSPOLNE: GLSL_WSPOLNE, GLSL_CHMURY_A4: GLSL_CHMURY_A4, STROP_CHMUR_KM: STROP_CHMUR_KM, MAX_JEDN_GPU: MAX_JEDN_GPU };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GeologiaScena = api;
 })(typeof window !== 'undefined' ? window : globalThis);
