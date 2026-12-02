@@ -90,6 +90,15 @@
    Efekty makiety (GeologiaScena.EFEKTY_MAKIETY — mechanizm, nie egzemplarz): widok nie gasi ich po nazwie. Animacje A1–A5
    wołają sc.efektyDzis(false), jakość „lekka” — sc.jakosc('lekka') (scena buduje się od razu z bieżącą jakością); smoke
    dostaje w GEOLOGIA_STAN_MAKIETY scena.efektyMakiety, scena.jakosc i scena.lekkie.
+   Tryb film (plan „Zejście — animatik”, Task 5): `#geologia=teneryfa&film=zejscie` (tylko z adresu, bez przycisku) →
+   geologia/zejscie/film.js (GeologiaZejscie.utworz — kontrakt jak pokazu, ctx + dekodujObraz); Zejście 1a, Task 4: drugi film
+   `#geologia=teneryfa&film=klif[&swiatlo=…][&godz=…]` → geologia/zejscie/klif.js (GeologiaZejscieKlif; ctx + wczytajRzezbe).
+   Moduł filmu z GeologiaLadowanie.MODULY_FILMOW, jeden obiekt na film (leniwie), zmiana filmu = wyjdz() poprzedniego;
+   diagnostyka().filmy — każdy obiekt filmu: aktywny i liczba jego geometrii/materiałów; canvas = prostokąt kadru
+   kinowego jak w pokazie; stan().tryb === 'film', stan().film = stan filmu, stan().t = ułamek filmu 0…1; Esc → Układ;
+   hak smoke `?smoke&geologia=teneryfa&film=zejscie&t=0..1` → marker `GEOLOGIA_READY teneryfa film zejscie` (przed nim
+   linia `GEOLOGIA_STAN_FILMU {json}`), Geologia.skok(ulamek) w smoke. Zasoby filmu zwalnia film.wyjdz() przy zmianie trybu
+   i w zamknij() (także wprost do Myśliwców i Zjawisk); renderer i pętla rAF — te same co reszty zakładki.
    Tekst z danych trafia do DOM wyłącznie przez textContent. Błędy własne: prefiks „Geologia: ”,
    ostrzeżenia nie będące błędem: „Geologia/uwaga: ”. */
 (function () {
@@ -150,7 +159,7 @@
   function liczba(x, miejsc) { return String(Math.round(x * Math.pow(10, miejsc || 0)) / Math.pow(10, miejsc || 0)).replace('.', ','); }
 
   /* ---------- stan ---------- */
-  var st = { miejsce: null, tryb: null, rozdzial: null, ujecie: null, t: zap.t };
+  var st = { miejsce: null, tryb: null, rozdzial: null, film: null, ujecie: null, t: zap.t };
   var aktywny = false, gl = null, ui = null, rafId = 0, gotowosc = null, ostatni = 0, fps = 60, tStart = 0;
   var przyciskiMiejsc = {}, przyciskiRozdzialow = {};
   var jakosc = 'pelna', wymusPelna = smoke || zap.jakosc === 'pelna', slabe = 0, fpsOkno = { n: 0, t0: 0 };
@@ -167,6 +176,10 @@
   var zegarPory = 0;
   var nacisk = null, ciag = null, wskaznik = null;
   var pokaz = null;                     // geologia/pokaz.js — tworzony przy pierwszym wejściu w pokaz
+  // Tryb film: jeden obiekt na film (moduł z GeologiaLadowanie.MODULY_FILMOW — film.js, klif.js), tworzony leniwie przy pierwszym
+  // wejściu w ten film; `film` = obiekt bieżącego (ostatnio otwartego) filmu. Zmiana filmu = wyjdz() poprzedniego przed wejdz().
+  var filmy = {}, film = null;
+  var opcjeFilmu = {};                  // film klif: { swiatlo, godz } z adresu (hash przepisywany przez adres())
 
   /* ---------- DOM ---------- */
   function zbudujUI() {
@@ -390,9 +403,9 @@
     var pozycje = M.podmenu(M.MIEJSCA, st.miejsce);
     pozycje.forEach(function (p) { if (przyciskiMiejsc[p.id]) przyciskiMiejsc[p.id].setAttribute('aria-pressed', String(p.wcisniety)); });
     L.ROZDZIALY.forEach(function (r) { przyciskiRozdzialow[r.id].setAttribute('aria-pressed', String(st.rozdzial === r.id)); });
-    var m = st.tryb === 'makieta';
-    ui.rozdzialy.hidden = m;
-    ui.bDoMakiety.hidden = m;
+    var m = st.tryb === 'makieta', f = st.tryb === 'film';
+    ui.rozdzialy.hidden = m || f;
+    ui.bDoMakiety.hidden = m || f;
     ui.narzedzia.hidden = !m;
     ui.makieta.hidden = !m;
     odswiezNarzedzia();
@@ -479,7 +492,8 @@
   }
   function adres() {
     if (smoke) return;
-    var h = '#geologia=' + st.miejsce + (st.tryb === 'makieta' ? '&tryb=makieta' + (aktywneWarstwy() ? '&warstwa=' + aktywneWarstwy() : '') + adresPory()
+    var h = '#geologia=' + st.miejsce + (st.tryb === 'film' ? '&film=' + st.film + (opcjeFilmu.swiatlo ? '&swiatlo=' + opcjeFilmu.swiatlo : '')
+      + (opcjeFilmu.godz ? '&godz=' + opcjeFilmu.godz : '') : st.tryb === 'makieta' ? '&tryb=makieta' + (aktywneWarstwy() ? '&warstwa=' + aktywneWarstwy() : '') + adresPory()
       + (mks.material === 'sklejka' ? '&material=sklejka' : '') + (mks.wiatr ? '' : '&wiatr=0') : '&rozdzial=' + st.rozdzial);
     try { history.replaceState(null, '', location.pathname + location.search + h); } catch (_) { /* file:// */ }
   }
@@ -511,9 +525,10 @@
     if (!(w > 0 && h > 0) || (w === gl.w && h === gl.h)) return;
     gl.w = w; gl.h = h;
     var cs = ui.canvas.style;
-    if (st.tryb === 'pokaz' && pokaz) {
-      // pokaz: kadr KinoKadr.kadrKinowy z całego kontenera (R1) — canvas = prostokąt kadru, pasy = tło kontenera
-      var k = pokaz.dopasuj(w, h);
+    var kino = st.tryb === 'pokaz' ? pokaz : st.tryb === 'film' ? film : null;
+    if (kino) {
+      // pokaz i film: kadr KinoKadr.kadrKinowy z całego kontenera (R1) — canvas = prostokąt kadru, pasy = tło kontenera
+      var k = kino.dopasuj(w, h);
       cs.left = k.x + 'px'; cs.top = k.y + 'px'; cs.width = k.w + 'px'; cs.height = k.h + 'px';
       gl.renderer.setSize(Math.max(1, k.w), Math.max(1, k.h), false);
     } else {
@@ -542,12 +557,14 @@
     if (st.tryb === 'makieta' && mk) {
       krokMakiety(dt, smoke ? 1 : (teraz - tStart) / 1000);
       gl.renderer.render(mk.sc.scena, mk.sc.kamera);
-    } else if (!(st.tryb === 'pokaz' && pokaz && pokaz.klatka(dt))) {
+    } else if (!(st.tryb === 'pokaz' ? pokaz && pokaz.klatka(dt) : st.tryb === 'film' && film && film.klatka(dt))) {
       gl.renderer.setRenderTarget(null);
       gl.renderer.setClearColor(kolorTla(), 1);
       gl.renderer.render(scena, kamera);
     }
-    if (gotowosc && (st.tryb === 'makieta' ? mk : pokaz && pokaz.gotowy())) {
+    if (gotowosc && (st.tryb === 'makieta' ? mk : st.tryb === 'film' ? film && film.gotowy() : pokaz && pokaz.gotowy())) {
+      // smoke filmu: stan po haku (t, tMa, kamera) — scripts/smoke-geologia.mjs porównuje t z haka
+      if (st.tryb === 'film') console.log('GEOLOGIA_STAN_FILMU ' + JSON.stringify(film.stan()));
       // smoke makiety: stan po hakach (materiał, przewyższenie, krok sklejki) — scripts/smoke-geologia.mjs porównuje go z haka
       if (st.tryb === 'makieta') {
         var sm = window.Geologia.stan(), ss = sm.scena || {};
@@ -1986,6 +2003,12 @@
     } catch (e) { console.warn('Geologia/uwaga: pełny ekran niedostępny', e); }
   }
   function esc() {
+    if (st.tryb === 'film') {           // film: pełny ekran → Układ (film.klawisz → ctx.doUkladu)
+      if (doc.fullscreenElement) doc.exitFullscreen();
+      else if (film) film.klawisz('Escape');
+      else window.Zakladki.zamknijDoUkladu();
+      return;
+    }
     if (st.tryb === 'pokaz') {
       if (doc.fullscreenElement) doc.exitFullscreen();
       else otworz({ miejsce: st.miejsce, tryb: 'makieta' });
@@ -2013,6 +2036,7 @@
     else if (k === 'f' || k === 'F') { e.preventDefault(); pelnyEkran(); }
     // strzałki i M sterują filmem także przy fokusie na przycisku (M-2 recenzji końcowej); spacja i Enter na przycisku — natywnie (wyżej)
     else if (st.tryb === 'pokaz' && pokaz && tag !== 'INPUT' && pokaz.klawisz(k)) e.preventDefault();
+    else if (st.tryb === 'film' && film && tag !== 'INPUT' && film.klawisz(k)) e.preventDefault();
   }, true);
   // klik myszą nie zostawia fokusu na przycisku (e.detail > 0; aktywacja z klawiatury ma 0): inaczej spacja po kliknięciu „Dźwięk”
   // przełączała dźwięk drugi raz zamiast pauzować (M-2); użytkownik klawiatury (Tab) zachowuje fokus i natywną spację
@@ -2104,17 +2128,39 @@
     return pokaz;
   }
 
+  /* ---------- filmy „Zejście” (moduły z GeologiaLadowanie.MODULY_FILMOW: film.js, klif.js) ---------- */
+  function utworzFilm(id) {
+    if (filmy[id]) return filmy[id];
+    var modul = window[L.MODULY_FILMOW[id]];
+    if (!modul || typeof modul.utworz !== 'function') throw new Error('brak modułu filmu ' + id + ' (' + L.MODULY_FILMOW[id] + ')');
+    filmy[id] = modul.utworz({ T: T, renderer: gl.renderer, korzen: korzen, smoke: smoke, zap: zap, el: el, guzik: guzik,
+      komunikat: komunikat, pelnyEkran: pelnyEkran, dekodujObraz: dekodujObraz, wczytajRzezbe: wczytajRzezbe,
+      doUkladu: function () { window.Zakladki.zamknijDoUkladu(); } });
+    return filmy[id];
+  }
+  function wyjdzZFilmow() { Object.keys(filmy).forEach(function (id) { filmy[id].wyjdz(); }); }
+
   /* ---------- API ---------- */
   function otworz(stan) {
     var s = stan || {};
     var miejsce = M.MIEJSCA.some(function (m) { return m.id === s.miejsce; }) ? s.miejsce : M.MIEJSCA[0].id;
-    var tryb = s.tryb === 'makieta' ? 'makieta' : 'pokaz';
-    var rozdzial = tryb === 'makieta' ? null : (L.ROZDZIALY.some(function (r) { return r.id === s.rozdzial; }) ? s.rozdzial : L.ROZDZIALY[0].id);
+    var filmId = s.tryb === 'film' && L.FILMY.indexOf(s.film) >= 0 ? s.film : null;
+    var tryb = s.tryb === 'makieta' ? 'makieta' : filmId ? 'film' : 'pokaz';
+    var rozdzial = tryb !== 'pokaz' ? null : (L.ROZDZIALY.some(function (r) { return r.id === s.rozdzial; }) ? s.rozdzial : L.ROZDZIALY[0].id);
     zbudujUI();
     if (mk && (tryb !== 'makieta' || miejsce !== st.miejsce)) zwolnijMakiete();
     if (tryb !== 'makieta') zwolnijLektorMakiety();   // start pokazu: lektor makiety milknie także w trakcie budowy makiety
     if (pokaz && tryb !== 'pokaz') pokaz.wyjdz();
-    st.miejsce = miejsce; st.tryb = tryb; st.rozdzial = rozdzial; st.ujecie = null; st.t = zap.t;
+    // zmiana trybu albo filmu: poprzedni film zwalnia zasoby i ciszę, zanim następny wejdzie (Review Focus 3)
+    if (film && (tryb !== 'film' || film !== filmy[filmId])) film.wyjdz();
+    opcjeFilmu = {};
+    if (filmId === 'klif') {
+      // światło i godzina z hasha; z zapytania tylko w smoke (hak)
+      var swF = s.swiatlo || (smoke ? zap.swiatlo : null), gzF = s.godz || (smoke ? zap.godz : null);
+      if (swF) opcjeFilmu.swiatlo = swF;
+      if (gzF) opcjeFilmu.godz = gzF;
+    }
+    st.miejsce = miejsce; st.tryb = tryb; st.rozdzial = rozdzial; st.film = filmId; st.ujecie = null; st.t = zap.t;
     var wS = tryb === 'makieta' && typeof s.warstwa === 'string' ? s.warstwa.split(',') : [];
     if (wS.indexOf('turystyka') >= 0) { mks.turystyka = true; if (mk) ustawTurystyke(true); }
     if (wS.indexOf('wulkany') >= 0) { mks.wulkany = true; if (mk) ustawWulkany(true); }
@@ -2136,12 +2182,13 @@
       return false;
     }
     odswiezUI(); adres();
-    gotowosc = smoke && tryb !== 'makieta' ? miejsce + ' ' + rozdzial : null;
+    gotowosc = smoke && tryb !== 'makieta' ? miejsce + ' ' + (tryb === 'film' ? 'film ' + filmId : rozdzial) : null;
     if (smoke && /[?&]krzywe(?=[&=]|$)/.test(location.search)) sprawdzKrzywe();
     aktywny = true; ostatni = 0;
     if (!tStart) tStart = performance.now();
     pilnujZegaraPory();
     if (tryb === 'makieta') { wejdzMakieta(); zastosujNiebo(); }
+    else if (tryb === 'film') { komunikat(''); film = utworzFilm(filmId); film.wejdz(filmId, opcjeFilmu); gl.w = 0; dopasuj(); }
     else { komunikat(''); utworzPokaz().wejdz(miejsce, rozdzial); gl.w = 0; dopasuj(); }
     if (!rafId) rafId = requestAnimationFrame(krok);
     if (!smoke) korzen.focus({ preventScroll: true });
@@ -2157,6 +2204,7 @@
     wskaznik = null; nacisk = null; ciag = null;
     if (gl) zwolnijMakiete();
     if (pokaz) pokaz.wyjdz();
+    wyjdzZFilmow();
     if (ui) zwinPasek(false);           // zwinięcie wynika ze stanu warstwy — przy wyjściu z zakładki zdejmowane
     mks.przekroj = null; mks.chmury = false; mks.kolorowanie = 'teren'; mks.przew = mks.przewCel = 1.5; mks.czas = 0; mks.anim = null;
     mks.turystyka = false; mks.tur = null; mks.widok = null; mks.azymut = null; mks.wulkany = false; mks.wulk = null;
@@ -2186,9 +2234,10 @@
     otworz: otworz,
     zamknij: zamknij,
     stan: function () {
-      var rz = mk && mk.rz, ps = st.tryb === 'pokaz' && pokaz ? pokaz.stan() : null;
-      return { miejsce: st.miejsce, tryb: st.tryb, rozdzial: st.rozdzial, ujecie: ps ? ps.ujecie : st.ujecie, t: ps ? ps.t : st.t, fps: Math.round(fps),
-        jakosc: jakosc, jakoscAuto: !wymusPelna, lektor: smoke ? 'cisza' : ps ? ps.lektorStan : 'brak', gotowa: st.tryb === 'pokaz' ? !!(pokaz && pokaz.gotowy()) : !!(mk && mk.horGotowy), pokaz: ps,
+      var rz = mk && mk.rz, ps = st.tryb === 'pokaz' && pokaz ? pokaz.stan() : null, fs = st.tryb === 'film' && film ? film.stan() : null;
+      return { miejsce: st.miejsce, tryb: st.tryb, rozdzial: st.rozdzial, ujecie: ps ? ps.ujecie : st.ujecie, t: ps ? ps.t : fs ? fs.t / fs.dlugosc_s : st.t, fps: Math.round(fps),
+        jakosc: jakosc, jakoscAuto: !wymusPelna, lektor: smoke ? 'cisza' : ps ? ps.lektorStan : 'brak',
+        gotowa: st.tryb === 'pokaz' ? !!(pokaz && pokaz.gotowy()) : st.tryb === 'film' ? !!(film && film.gotowy()) : !!(mk && mk.horGotowy), pokaz: ps, film: fs,
         rzezba: rz ? { hMax: rz.hMax, hMin: rz.hMin, hMaxJson: rz.meta.hMax, hMinJson: rz.meta.hMin } : null,
         kolorowanie: mks.kolorowanie, material: mks.material, wiatr: mks.wiatr, przekroj: mks.przekroj ? { kat_st: mks.przekroj.kat_st, przesuniecie_km: mks.przekroj.przesuniecie_km,
           maks_m: mks.przekroj.profil ? mks.przekroj.profil.maks_m : null } : null,
@@ -2214,11 +2263,20 @@
     // hak sondy: scena pokazu (GeologiaScena) — null poza pokazem
     pokazScena: function () { return st.tryb === 'pokaz' && pokaz ? pokaz.scena() : null; },
     // smoke: skok do chwili filmu (rozdział, ułamek 0…1) i klatka od razu
-    skok: function (rozdzial, ulamek) { return smoke && st.tryb === 'pokaz' && pokaz ? pokaz.skok(rozdzial, ulamek) : null; },
+    // film (Zejście): skok(ulamek) albo skok('<id filmu>', ulamek)
+    // film klif (Task 6): skok(ulamek, { maska: 'niebo' | 'morze' }) — jedna klatka z maską do pomiarów smoke
+    skok: function (rozdzial, ulamek, opcje) {
+      if (!smoke) return null;
+      if (st.tryb === 'film') return film ? (typeof rozdzial === 'number' ? film.skok(rozdzial, ulamek) : film.skok(ulamek, opcje)) : null;
+      return st.tryb === 'pokaz' && pokaz ? pokaz.skok(rozdzial, ulamek) : null;
+    },
     diagnostyka: function () {
       if (!gl) return null;
       var m = gl.renderer.info.memory, pr = gl.renderer.info.programs;
       return { geometrie: m.geometries, tekstury: m.textures, programy: pr ? pr.length : 0, audio: pokaz ? pokaz.audio() : 0,
+        film: film ? film.diagnostyka() : null,
+        // każdy utworzony obiekt filmu: aktywny (gotowy i w kadrze) i jego zasoby — nieaktywny ma 0 (Review Focus 3, sonda zasobów)
+        filmy: Object.keys(filmy).map(function (id) { var d = filmy[id].diagnostyka(); return { id: id, aktywny: filmy[id].gotowy(), geometrie: d.geometrie, materialy: d.materialy }; }),
         audioMakiety: (lm.ctx ? 1 : 0) + (pj.ctx ? 1 : 0), zrodlaMakiety: lm.lek ? lm.lek.zrodla() : 0,
         // światło sceny makiety (Task 8e): pora presetu, az, el — to, co faktycznie świeci; pogoda ze stanu makiety
         swiatlo: mk ? (function (w) { return { pora: w.pora, az: w.az, el: w.el, pogoda: mks.pogoda, dostroj: !!w.dostroj }; })(mk.sc.stan().swiatlo) : null };

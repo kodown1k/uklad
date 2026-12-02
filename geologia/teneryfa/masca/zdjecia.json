@@ -1,0 +1,268 @@
+{
+ "zrodlo": "zdjęcia właściciela, 27.11.2026, zgoda na publiczny pokaz (spec, decyzja 4)",
+ "zdjecia": [
+  {
+   "nr": "00",
+   "plik": "zdjecia/00.jpg",
+   "czas": "09:06",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "01",
+   "plik": "zdjecia/01.jpg",
+   "czas": "09:13",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "02",
+   "plik": "zdjecia/02.jpg",
+   "czas": "09:36",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "03",
+   "plik": "zdjecia/03.jpg",
+   "czas": "09:36",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "04",
+   "plik": "zdjecia/04.jpg",
+   "czas": "09:37",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "05",
+   "plik": "zdjecia/05.jpg",
+   "czas": "09:37",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "07",
+   "plik": "zdjecia/07.jpg",
+   "czas": "09:50",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "08",
+   "plik": "zdjecia/08.jpg",
+   "czas": "10:06",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "15",
+   "plik": "zdjecia/15.jpg",
+   "czas": "11:06",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "19",
+   "plik": "zdjecia/19.jpg",
+   "czas": "11:11",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "21",
+   "plik": "zdjecia/21.jpg",
+   "czas": "11:11",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "22",
+   "plik": "zdjecia/22.jpg",
+   "czas": "11:15",
+   "w": 2048,
+   "h": 1153,
+   "ogniskowaEkw_mm": 100,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "23",
+   "plik": "zdjecia/23.jpg",
+   "czas": "11:27",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "27",
+   "plik": "zdjecia/27.jpg",
+   "czas": "11:35",
+   "w": 2048,
+   "h": 1153,
+   "ogniskowaEkw_mm": 233,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "30",
+   "plik": "zdjecia/30.jpg",
+   "czas": "11:35",
+   "w": 2048,
+   "h": 1153,
+   "ogniskowaEkw_mm": 698,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "34",
+   "plik": "zdjecia/34.jpg",
+   "czas": "11:40",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "35",
+   "plik": "zdjecia/35.jpg",
+   "czas": "11:46",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "37",
+   "plik": "zdjecia/37.jpg",
+   "czas": "11:47",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "38",
+   "plik": "zdjecia/38.jpg",
+   "czas": "11:59",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "41",
+   "plik": "zdjecia/41.jpg",
+   "czas": "12:06",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "42",
+   "plik": "zdjecia/42.jpg",
+   "czas": "12:14",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "47",
+   "plik": "zdjecia/47.jpg",
+   "czas": "12:47",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "49",
+   "plik": "zdjecia/49.jpg",
+   "czas": "12:59",
+   "w": 1152,
+   "h": 2048,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pionowa"
+  },
+  {
+   "nr": "53",
+   "plik": "zdjecia/53.jpg",
+   "czas": "13:09",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 70,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "54",
+   "plik": "zdjecia/54.jpg",
+   "czas": "13:39",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "60",
+   "plik": "zdjecia/60.jpg",
+   "czas": "13:44",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 46,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "61",
+   "plik": "zdjecia/61.jpg",
+   "czas": "13:51",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 14,
+   "orientacja": "pozioma"
+  },
+  {
+   "nr": "65",
+   "plik": "zdjecia/65.jpg",
+   "czas": "14:26",
+   "w": 2048,
+   "h": 1152,
+   "ogniskowaEkw_mm": 28,
+   "orientacja": "pozioma",
+   "srednia": {
+    "x0": 0.3,
+    "y0": 0.3,
+    "x1": 0.7,
+    "y1": 0.62,
+    "rgb": [
+     136,
+     131,
+     127
+    ]
+   }
+  }
+ ]
+}

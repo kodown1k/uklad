@@ -17,7 +17,9 @@
   function zPikseli(rgba, w, h, meta) {
     var wys = new Float32Array(w * h);
     for (var i = 0; i < w * h; i++) wys[i] = wysokoscTerrarium(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
-    return { w: w, h: h, bbox: meta.bbox, mNaPiksel: meta.mNaPiksel, wys: wys };
+    var siatka = { w: w, h: h, bbox: meta.bbox, mNaPiksel: meta.mNaPiksel, wys: wys };
+    if (meta.mNaPikselX > 0 && meta.mNaPikselY > 0) { siatka.mNaPikselX = meta.mNaPikselX; siatka.mNaPikselY = meta.mNaPikselY; }
+    return siatka;
   }
 
   function probka(s, lon, lat) {

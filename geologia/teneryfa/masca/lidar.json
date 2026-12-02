@@ -1,0 +1,19 @@
+{
+ "bbox": {
+  "lonMin": -16.88,
+  "lonMax": -16.81,
+  "latMin": 28.23,
+  "latMax": 28.32
+ },
+ "w": 777,
+ "h": 999,
+ "mNaPiksel": 10,
+ "mNaPikselX": 8.844,
+ "mNaPikselY": 9.972,
+ "krok": 2,
+ "hMax": 1343,
+ "hMin": 0,
+ "zrodlo": "WCS IGN Elevacion4258_5 (MDT05, LiDAR, 5 m), co 2. próbka → 10 m; źródło 1554×1998; NoData i wartości < 0 → 0 (morze)",
+ "licencja": "MDT05-cob1 2008-2015 CC-BY 4.0 scne.es",
+ "pobrano": "2026-12-01"
+}

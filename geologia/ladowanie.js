@@ -12,11 +12,17 @@
             pusta po odrzuceniu → bez pola; Task 8e: `&pora=teraz|HH:MM` (00:00–23:59, czas wyspy) i `&pogoda=pogodnie|chmury|kalima`
             tylko w makiecie → pola `pora`, `pogoda`; inne wartości odrzucane — bez pola);
             #geologia=<nieznane> → miejsce domyślne + pole `nieznane`. Obcy hash → null.
+            Tryb film (plan „Zejście”, Task 5): #geologia=<miejsce>&film=<id z FILMY> → {miejsce, tryb: 'film', film} (pierwszeństwo
+            przed &tryb= i &rozdzial=); nieznany film → pokaz + pole `nieznane`. Dostęp tylko z adresu (bez przycisku).
+            Zejście 1a, Task 4: film `klif` — #geologia=<miejsce>&film=klif[&swiatlo=zdjecie|slonce][&godz=HH:MM] → pola `swiatlo`,
+            `godz` (tylko w filmie klif; złe wartości odrzucane — bez pola). Moduł filmu: MODULY_FILMOW[id] (nazwa globalna).
    Zapytanie: ?geologia = przycisk zakładki widoczny (do czasu gotowości jest ukryty); hak testowy
             ?smoke&geologia=<miejsce>[&rozdzial=<id>|&makieta|&tryb=makieta][&t=0..1][&czas=<Ma>][&przekroj=<°>[&przesuniecie=<km>]][&geologiczna]
             [&jakosc=pelna][&kontrola=biel|czern][&anim=a1..a5&f=0..1][&warstwa=<lista>][&widok=poludnie|polnoc|gora]
             [&pora=teraz|HH:MM][&pogoda=pogodnie|chmury|kalima][&data=RRRR-MM-DD]
             (marker GEOLOGIA_READY <miejsce> <rozdzial|makieta>). `&makieta` = `&tryb=makieta`;
+            `?smoke&geologia=<miejsce>&film=zejscie[&t=0..1]` = tryb film (zapytanie: tryb 'film', pole `film`), marker
+            `GEOLOGIA_READY <miejsce> film <id>`; `&film=klif[&swiatlo=…][&godz=…]` → pola `swiatlo`, `godz` (null poza klif);
             `&warstwa=turystyka` = warstwa turystyczna makiety (Task 7b), `&warstwa=wulkany` = warstwa wulkanów (Task 8c),
             obie naraz `&warstwa=turystyka,wulkany`; `&widok` = kadr z przycisków kompasu;
             `&czas` = chwila geologiczna [mln lat] w makiecie; `&anim` + `&f` = animacja A1–A5 w kadrze ujęcia (f przycięte do 0..1, bez f → 1);
@@ -35,7 +41,15 @@
    przy wczytaniu tego pliku (jest za korzeniowym kino.js), i nigdy więcej nie czytamy window.Kino. */
 (function (root) {
   var MIEJSCA_ID = ['teneryfa'];               // ta sama lista co GeologiaMiejsca.MIEJSCA (test pilnuje)
-  var TRYBY = ['pokaz', 'makieta'];
+  var TRYBY = ['pokaz', 'makieta', 'film'];
+  // Filmy trybu `film` (plan „Zejście — animatik”): tylko z adresu `#geologia=<miejsce>&film=<id>` — bez przycisku w zakładce.
+  // Zejście 1a, Task 4: drugi film `klif` (ujęcie klifu z pozy zdjęcia 65). MODULY_FILMOW: id filmu → nazwa globalna modułu
+  // z kontraktem utworz(ctx) (widok.js tworzy jeden obiekt na film, leniwie); test kompletności: klucz dla każdego FILMY
+  // i odwrotnie, moduł wystawiany przez plik z PLIKI przed widok.js, jego FILMY zawiera id.
+  var FILMY = ['zejscie', 'klif'];
+  var MODULY_FILMOW = { zejscie: 'GeologiaZejscie', klif: 'GeologiaZejscieKlif' };
+  // Warianty światła filmu `klif` (`&swiatlo=`, domyślnie zdjecie — Task 6); `&godz=HH:MM` (00:00–23:59) — godzina słońca
+  var SWIATLA_KLIFU = ['zdjecie', 'slonce'];
   var ROZDZIALY = [
     { id: 'polozenie', etykieta: 'Położenie' }, { id: 'geografia', etykieta: 'Geografia' },
     { id: 'budowa', etykieta: 'Budowa' }, { id: 'powstanie', etykieta: 'Powstanie' },
@@ -47,7 +61,7 @@
   // widok.js jest ostatni, bo korzysta z reszty. Pliki konkretnego miejsca: GeologiaMiejsca.MIEJSCA[].pliki.
   var PLIKI = ['geologia/miejsca.js', 'geologia/teren.js', 'geologia/ewolucja.js', 'geologia/fale.js', 'geologia/wiatr.js', 'geologia/sklejka.js', 'geologia/horyzont.js', 'geologia/pejzaz.js', 'geologia/kurz.js', 'geologia/scena.js', 'geologia/slonce.js', 'geologia/gwiazdy.js', 'geologia/animacje.js',
     'geologia/rozdzialy.js', 'geologia/turystyka-scena.js', 'geologia/wulkany-scena.js', 'geologia/lektor.js', 'geologia/dzwiek.js',
-    'geologia/pokaz.js', 'geologia/widok.js'];
+    'geologia/pokaz.js', 'geologia/zejscie/os-czasu.js', 'geologia/zejscie/teren-szkic.js', 'geologia/zejscie/kamera.js', 'geologia/zejscie/skala.js', 'geologia/zejscie/film.js', 'geologia/zejscie/zdjecia.js', 'geologia/zejscie/poza.js', 'geologia/zejscie/klif.js', 'geologia/widok.js'];
   var KONTROLE = ['biel', 'czern'];
   var ANIMACJE = ['a1', 'a2', 'a3', 'a4', 'a5'];
   var WARSTWY = ['turystyka', 'wulkany'];
@@ -103,10 +117,15 @@
     if (typeof v !== 'string') return null;
     var s = dekoduj(v).trim().toLowerCase();
     if (s === 'teraz') return s;
-    var m = /^(\d{1,2}):(\d{2})$/.exec(s);
+    return godzina(s);
+  }
+  // Godzina 'H:MM' / 'HH:MM' (00:00–23:59) → 'HH:MM' albo null (pora makiety bez 'teraz'; &godz= filmu klif)
+  function godzina(v) {
+    var m = typeof v === 'string' ? /^(\d{1,2}):(\d{2})$/.exec(dekoduj(v).trim()) : null;
     if (!m || +m[1] > 23 || +m[2] > 59) return null;
     return (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2];
   }
+  function swiatloKlifu(v) { var s = typeof v === 'string' ? dekoduj(v).trim().toLowerCase() : null; return SWIATLA_KLIFU.indexOf(s) >= 0 ? s : null; }
   function pogoda(v) { var s = typeof v === 'string' ? dekoduj(v).trim().toLowerCase() : null; return POGODY.indexOf(s) >= 0 ? s : null; }
   // tylko materiał inny niż domyślny ma pole w adresie; nieznana wartość (np. odrzucony „gips”) = brak pola
   function material(v) { var s = typeof v === 'string' ? dekoduj(v).trim().toLowerCase() : null; return s === 'sklejka' ? s : undefined; }
@@ -126,7 +145,17 @@
     var nieznane = id && MIEJSCA_ID.indexOf(id) < 0 ? id : null;
     if (id && !nieznane) wynik.miejsce = id;
     var t = /&tryb=([^&]*)/.exec(reszta), r = /&rozdzial=([^&]*)/.exec(reszta), w = /&warstwa=([^&]*)/.exec(reszta);
-    if (t && t[1] === 'makieta') {
+    var fi = /&film=([^&]*)/.exec(reszta), film = fi ? dekoduj(fi[1]).trim().toLowerCase().slice(0, 40) : '';
+    if (film && FILMY.indexOf(film) >= 0) {
+      // tryb film (Zejście, Task 5): film ma pierwszeństwo przed &tryb= i &rozdzial=; bez pól pokazu i makiety
+      wynik.tryb = 'film'; wynik.film = film; delete wynik.rozdzial;
+      if (film === 'klif') {
+        // Zejście 1a, Task 4: wariant światła i godzina tylko w filmie klif (animatik ich nie ma); złe wartości — bez pól
+        var sw = /&swiatlo=([^&]*)/.exec(reszta), gz = /&godz=([^&]*)/.exec(reszta);
+        if (sw && swiatloKlifu(sw[1])) wynik.swiatlo = swiatloKlifu(sw[1]);
+        if (gz && godzina(gz[1])) wynik.godz = godzina(gz[1]);
+      }
+    } else if (t && t[1] === 'makieta') {
       wynik.tryb = 'makieta'; wynik.rozdzial = null;
       var lw = w ? warstwy(w[1]) : null;
       if (lw) wynik.warstwa = lw;
@@ -138,6 +167,8 @@
       var wi = /&wiatr=([^&]*)/.exec(reszta);
       if (wi && wiatr(wi[1]) === false) wynik.wiatr = false;
     } else if (r && czyRozdzial(r[1])) wynik.rozdzial = r[1];
+    // nieznany film → pokaz (domyślny rozdział) + pole `nieznane` (nieznane miejsce ma pierwszeństwo)
+    if (!nieznane && film && FILMY.indexOf(film) < 0) nieznane = film;
     if (nieznane) wynik.nieznane = nieznane;
     var zp = /&zaproszenie=([^&]*)/.exec(reszta), lk = /&lektor=([^&]*)/.exec(reszta);
     if (zp && ZAPROSZENIE.test(dekoduj(zp[1]))) wynik.zaproszenie = dekoduj(zp[1]);
@@ -157,12 +188,15 @@
     var wart = function (n) { var m = new RegExp('[?&]' + n + '=([^&]*)').exec(s); return m ? dekoduj(m[1]).toLowerCase() : null; };
     var liczba = function (n) { var v = wart(n); if (v === null || v === '') return null; var x = Number(v); return isFinite(x) ? x : null; };
     var mi = wart('geologia'), miejsce = MIEJSCA_ID.indexOf(mi) >= 0 ? mi : null;
+    var fi = wart('film'), film = FILMY.indexOf(fi) >= 0 ? fi : null;
     var ro = wart('rozdzial'), t = liczba('t'), ko = wart('kontrola'), an = wart('anim'), f = liczba('f'), wa = wart('warstwa'), wi = wart('widok');
     var pw = liczba('przew');
     return {
       smoke: flaga('smoke'), widoczna: flaga('geologia'), miejsce: miejsce,
-      tryb: miejsce ? (wart('tryb') === 'makieta' || flaga('makieta') ? 'makieta' : 'pokaz') : null,
-      rozdzial: czyRozdzial(ro) ? ro : null,
+      tryb: miejsce ? (film ? 'film' : wart('tryb') === 'makieta' || flaga('makieta') ? 'makieta' : 'pokaz') : null,
+      rozdzial: film ? null : czyRozdzial(ro) ? ro : null,
+      // Zejście Task 5: hak filmu `&film=zejscie` (z `&t=0..1` — zegar filmu stoi na t · DLUGOSC_S); nieznany film → null (pokaz)
+      film: miejsce ? film : null,
       t: t === null ? 0 : Math.max(0, Math.min(1, t)),
       czas: liczba('czas'), przekroj: liczba('przekroj'), przesuniecie: liczba('przesuniecie'), geologiczna: flaga('geologiczna'),
       jakosc: wart('jakosc') === 'pelna' ? 'pelna' : null,
@@ -179,11 +213,14 @@
       // Task A2: wyłączenie smug pasatu (z zapytania widok czyta je tylko w smoke)
       wiatr: wiatr(wart('wiatr')),
       // Task A3 (R13): dzień pory w smoke (RRRR-MM-DD → południe UTC tego dnia [ms]); zła data → null
-      data: dataSmoke(wart('data'))
+      data: dataSmoke(wart('data')),
+      // Zejście 1a, Task 4: wariant światła i godzina filmu klif (tylko z &film=klif)
+      swiatlo: film === 'klif' && miejsce ? swiatloKlifu(wart('swiatlo')) : null,
+      godz: film === 'klif' && miejsce ? godzina(wart('godz')) : null
     };
   }
 
-  var api = { MIEJSCA_ID: MIEJSCA_ID, TRYBY: TRYBY, ROZDZIALY: ROZDZIALY, PLIKI: PLIKI, ANIMACJE: ANIMACJE, WARSTWY: WARSTWY, WIDOKI: WIDOKI,
+  var api = { MIEJSCA_ID: MIEJSCA_ID, TRYBY: TRYBY, FILMY: FILMY, MODULY_FILMOW: MODULY_FILMOW, SWIATLA_KLIFU: SWIATLA_KLIFU, godzina: godzina, ROZDZIALY: ROZDZIALY, PLIKI: PLIKI, ANIMACJE: ANIMACJE, WARSTWY: WARSTWY, WIDOKI: WIDOKI,
     POGODY: POGODY, pora: pora, pogoda: pogoda, MATERIALY: MATERIALY, PRZEWYZSZENIA: PRZEWYZSZENIA, material: material, wiatr: wiatr,
     BAZA_LEKTORA: BAZA_LEKTORA, HOST_LEKTORA: HOST_LEKTORA, parsujHashGeologii: parsujHashGeologii, parsujZapytanieGeologii: parsujZapytanieGeologii, warstwy: warstwy,
     zrodloLektora: zrodloLektora, krzywe: null };
@@ -312,7 +349,12 @@
 
   // Start po wczytaniu wszystkich skryptów strony (solar.js też): hak testowy albo link z hashem.
   function start() {
-    if (zap.smoke && zap.miejsce) {
+    if (zap.smoke && zap.miejsce && zap.tryb === 'film') {
+      var sf = { miejsce: zap.miejsce, tryb: 'film', film: zap.film };
+      if (zap.swiatlo) sf.swiatlo = zap.swiatlo;
+      if (zap.godz) sf.godz = zap.godz;
+      root.Zakladki.przelacz('geologia', sf);
+    } else if (zap.smoke && zap.miejsce) {
       var makieta = zap.tryb === 'makieta';
       var s = { miejsce: zap.miejsce, tryb: makieta ? 'makieta' : 'pokaz', rozdzial: makieta ? null : (zap.rozdzial || 'polozenie') };
       if (makieta && zap.warstwa) s.warstwa = zap.warstwa;

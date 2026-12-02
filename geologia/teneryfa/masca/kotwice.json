@@ -1,0 +1,412 @@
+{
+ "65": {
+  "poza": {
+   "x": -34.7292,
+   "z": 3.6057,
+   "y_m": 1.13,
+   "az": 51.343,
+   "nachylenie": 9.78,
+   "przechyl": -0.138,
+   "fovPion": 38.916
+  },
+  "rms": 0.015949,
+  "rmsPrzyciete": 0.006785,
+  "n": 993,
+  "g6": {
+   "spelnione": false,
+   "rms": 0.015949,
+   "rmsPrzyciete": 0.006785,
+   "prog": 0.0037,
+   "decyzja": "zaakceptowane przez właściciela 2026-12-02",
+   "akceptacja": {
+    "data": "2026-12-02",
+    "rmsPrzyciete": 0.006785,
+    "pasKadru_rmsPrzyciete": 0.005247
+   },
+   "pasKadru": {
+    "od": 0.128,
+    "do": 0.872,
+    "rmsPrzyciete": 0.005247,
+    "kolumnPonadProgiem": 548,
+    "kolumn": 1024,
+    "mediana_px": 5.1,
+    "maks_px": 105.3,
+    "odcinki": [
+     {
+      "x0": 0,
+      "x1": 122,
+      "maks_px": 13.1
+     },
+     {
+      "x0": 166,
+      "x1": 208,
+      "maks_px": 9.5
+     },
+     {
+      "x0": 226,
+      "x1": 230,
+      "maks_px": 7.6
+     },
+     {
+      "x0": 234,
+      "x1": 256,
+      "maks_px": 11.2
+     },
+     {
+      "x0": 274,
+      "x1": 278,
+      "maks_px": 6.1
+     },
+     {
+      "x0": 294,
+      "x1": 298,
+      "maks_px": 5.6
+     },
+     {
+      "x0": 316,
+      "x1": 320,
+      "maks_px": 7.9
+     },
+     {
+      "x0": 328,
+      "x1": 340,
+      "maks_px": 15.8
+     },
+     {
+      "x0": 392,
+      "x1": 396,
+      "maks_px": 5.5
+     },
+     {
+      "x0": 428,
+      "x1": 442,
+      "maks_px": 47.8
+     },
+     {
+      "x0": 464,
+      "x1": 502,
+      "maks_px": 19.8
+     },
+     {
+      "x0": 604,
+      "x1": 608,
+      "maks_px": 5.1
+     },
+     {
+      "x0": 626,
+      "x1": 686,
+      "maks_px": 22.2
+     },
+     {
+      "x0": 704,
+      "x1": 766,
+      "maks_px": 33.2
+     },
+     {
+      "x0": 770,
+      "x1": 824,
+      "maks_px": 13.6
+     },
+     {
+      "x0": 832,
+      "x1": 840,
+      "maks_px": 13.6
+     },
+     {
+      "x0": 880,
+      "x1": 884,
+      "maks_px": 14
+     },
+     {
+      "x0": 898,
+      "x1": 936,
+      "maks_px": 20.9
+     },
+     {
+      "x0": 940,
+      "x1": 968,
+      "maks_px": 16.2
+     },
+     {
+      "x0": 990,
+      "x1": 998,
+      "maks_px": 8.4
+     },
+     {
+      "x0": 1022,
+      "x1": 1042,
+      "maks_px": 12.6
+     },
+     {
+      "x0": 1046,
+      "x1": 1056,
+      "maks_px": 8.7
+     },
+     {
+      "x0": 1070,
+      "x1": 1102,
+      "maks_px": 33.3
+     },
+     {
+      "x0": 1210,
+      "x1": 1222,
+      "maks_px": 10.3
+     },
+     {
+      "x0": 1274,
+      "x1": 1296,
+      "maks_px": 29.1
+     },
+     {
+      "x0": 1314,
+      "x1": 1356,
+      "maks_px": 15
+     },
+     {
+      "x0": 1374,
+      "x1": 1420,
+      "maks_px": 30.6
+     },
+     {
+      "x0": 1456,
+      "x1": 1464,
+      "maks_px": 6.6
+     },
+     {
+      "x0": 1480,
+      "x1": 1486,
+      "maks_px": 8.8
+     },
+     {
+      "x0": 1490,
+      "x1": 1594,
+      "maks_px": 105.3
+     },
+     {
+      "x0": 1606,
+      "x1": 1656,
+      "maks_px": 37
+     },
+     {
+      "x0": 1668,
+      "x1": 1698,
+      "maks_px": 22.8
+     },
+     {
+      "x0": 1702,
+      "x1": 1750,
+      "maks_px": 36.4
+     }
+    ]
+   },
+   "pasFilmu": {
+    "od": 0.090421,
+    "do": 0.834261,
+    "rmsPrzyciete": 0.006122,
+    "kolumnPonadProgiem": 638,
+    "kolumn": 1024,
+    "mediana_px": 6.4,
+    "maks_px": 105.3,
+    "odcinki": [
+     {
+      "x0": 0,
+      "x1": 122,
+      "maks_px": 13.1
+     },
+     {
+      "x0": 166,
+      "x1": 208,
+      "maks_px": 9.5
+     },
+     {
+      "x0": 226,
+      "x1": 230,
+      "maks_px": 7.6
+     },
+     {
+      "x0": 234,
+      "x1": 256,
+      "maks_px": 11.2
+     },
+     {
+      "x0": 274,
+      "x1": 278,
+      "maks_px": 6.1
+     },
+     {
+      "x0": 294,
+      "x1": 298,
+      "maks_px": 5.6
+     },
+     {
+      "x0": 316,
+      "x1": 320,
+      "maks_px": 7.9
+     },
+     {
+      "x0": 328,
+      "x1": 340,
+      "maks_px": 15.8
+     },
+     {
+      "x0": 392,
+      "x1": 396,
+      "maks_px": 5.5
+     },
+     {
+      "x0": 428,
+      "x1": 442,
+      "maks_px": 47.8
+     },
+     {
+      "x0": 464,
+      "x1": 502,
+      "maks_px": 19.8
+     },
+     {
+      "x0": 604,
+      "x1": 608,
+      "maks_px": 5.1
+     },
+     {
+      "x0": 626,
+      "x1": 686,
+      "maks_px": 22.2
+     },
+     {
+      "x0": 704,
+      "x1": 766,
+      "maks_px": 33.2
+     },
+     {
+      "x0": 770,
+      "x1": 824,
+      "maks_px": 13.6
+     },
+     {
+      "x0": 832,
+      "x1": 840,
+      "maks_px": 13.6
+     },
+     {
+      "x0": 880,
+      "x1": 884,
+      "maks_px": 14
+     },
+     {
+      "x0": 898,
+      "x1": 936,
+      "maks_px": 20.9
+     },
+     {
+      "x0": 940,
+      "x1": 968,
+      "maks_px": 16.2
+     },
+     {
+      "x0": 990,
+      "x1": 998,
+      "maks_px": 8.4
+     },
+     {
+      "x0": 1022,
+      "x1": 1042,
+      "maks_px": 12.6
+     },
+     {
+      "x0": 1046,
+      "x1": 1056,
+      "maks_px": 8.7
+     },
+     {
+      "x0": 1070,
+      "x1": 1102,
+      "maks_px": 33.3
+     },
+     {
+      "x0": 1210,
+      "x1": 1222,
+      "maks_px": 10.3
+     },
+     {
+      "x0": 1274,
+      "x1": 1296,
+      "maks_px": 29.1
+     },
+     {
+      "x0": 1314,
+      "x1": 1356,
+      "maks_px": 15
+     },
+     {
+      "x0": 1374,
+      "x1": 1420,
+      "maks_px": 30.6
+     },
+     {
+      "x0": 1456,
+      "x1": 1464,
+      "maks_px": 6.6
+     },
+     {
+      "x0": 1480,
+      "x1": 1486,
+      "maks_px": 8.8
+     },
+     {
+      "x0": 1490,
+      "x1": 1594,
+      "maks_px": 105.3
+     },
+     {
+      "x0": 1606,
+      "x1": 1656,
+      "maks_px": 37
+     },
+     {
+      "x0": 1668,
+      "x1": 1698,
+      "maks_px": 22.8
+     },
+     {
+      "x0": 1702,
+      "x1": 1770,
+      "maks_px": 39.8
+     },
+     {
+      "x0": 1776,
+      "x1": 1782,
+      "maks_px": 7.9
+     },
+     {
+      "x0": 1794,
+      "x1": 1828,
+      "maks_px": 11.6
+     },
+     {
+      "x0": 1852,
+      "x1": 1896,
+      "maks_px": 21.8
+     },
+     {
+      "x0": 1906,
+      "x1": 1934,
+      "maks_px": 14.5
+     },
+     {
+      "x0": 1964,
+      "x1": 1998,
+      "maks_px": 18.4
+     }
+    ],
+    "zrodlo": "GeologiaZejscieKlif.pasFilmu (kadr 2.39, horyzont na 88%)"
+   }
+  },
+  "konwencja": "x, z [km] układu sceny Geologii (Teren.doLokalnych: +x E, +z S), y_m [m] nad morzem, az [°] od N przez E, nachylenie [°] jak pochylenie w kamera.js (ujemne = w dół, dodatnie = w górę), przechyl [°] dodatni = góra kadru w prawo, fovPion [°] pionowe; wektory kamery tylko przez GeologiaZejsciePoza.kamera(poza)",
+  "typ": "teren",
+  "niebo": "pochmurno",
+  "zdjecie": "zdjecia/65.jpg",
+  "zrodlo": "dopasowanie linii nieba do LiDAR (scripts/dopasuj-poze.mjs)",
+  "gps": "nieużywany — EXIF leży na lądzie, ok. 3,3 km od miejsca zdjęcia (R6)"
+ }
+}

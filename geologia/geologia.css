@@ -370,3 +370,32 @@
   .ge-karty { top: calc(var(--ge-pod-paskiem, 64px) + 28px); }
   .ge-tryb-wulk .ge-plan { max-height: calc(100% - var(--ge-pod-paskiem, 70px) - 28px - 46%); }
 }
+
+/* ---------- tryb film (plan „Zejście — animatik”, Task 5): pola kadru animatiku ---------- */
+/* .zs-film = prostokąt kadru (KinoKadr.kadrKinowy, geologia/zejscie/film.js). Prefiks zs- (zj- ma zakładka Zjawiska).
+   Stała plakietka SZKIC — ANIMATIK (G-L kadru), stopka z atrybucją terenu (prawy dół), pauza na środku. Task 6: .zs-slowo, .zs-licznik (niżej). */
+.zs-film { position: absolute; z-index: 2; pointer-events: none; overflow: hidden; --zs-film-h: 600px;
+  font: 600 clamp(11px, calc(var(--zs-film-h) * .02), 22px)/1.3 var(--ge-kroj); color: #f4f1ea; }
+.zs-plakietka { position: absolute; left: 4%; top: 5%; margin: 0; padding: .22em .6em; font-size: .86em; letter-spacing: .14em;
+  color: #ffd9a8; background: rgba(8, 11, 15, .6); border: 1px solid rgba(255, 179, 107, .55); }
+.zs-stopka { position: absolute; right: 2%; bottom: 2.5%; margin: 0; font-size: max(10px, .62em); font-weight: 400; letter-spacing: .04em;
+  color: rgba(244, 241, 234, .85); text-shadow: 0 1px 2px rgba(0, 0, 0, .85); }
+.zs-pauza { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: .4em .9em; letter-spacing: .12em;
+  background: rgba(8, 11, 15, .6); border: 1px solid var(--ge-linia); }
+.zs-film[data-pion="true"] .zs-plakietka { top: calc(env(safe-area-inset-top, 0px) + 2.5%); }
+/* Task 6: licznik „kiedy” stale w prawym górnym rogu kadru; słowo zdarzenia w kontenerze (poza .zs-film — w trybie „pas”
+   stoi w czarnym pasie pod kadrem): left/bottom/font-size z KinoKadr.ukladNapisow (film.js dopasuj). */
+.zs-licznik { position: absolute; right: 4%; top: 5%; margin: 0; padding: .22em .6em; font-size: 1.05em; letter-spacing: .04em;
+  font-variant-numeric: tabular-nums; white-space: nowrap; color: #f4f1ea; background: rgba(8, 11, 15, .6); border: 1px solid var(--ge-linia); }
+.zs-film[data-pion="true"] .zs-licznik { top: calc(env(safe-area-inset-top, 0px) + 2.5%); }
+.zs-slowo { position: absolute; z-index: 2; transform: translateX(-50%); margin: 0; padding: .05em .55em; pointer-events: none;
+  font: 600 22px/1.45 var(--ge-kroj); letter-spacing: .08em; white-space: nowrap; color: #f6f3ec;
+  background: rgba(8, 11, 15, .55); border-radius: 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+.zs-slowo[data-tryb="pas"] { background: none; }
+/* Zejście 1a, Task 4: film „klif” — zdjęcie 65 w kadrze (left/top/width/height z GeologiaZejscieKlif.kadrZdjecia, krycie
+   z osi ujęcia); pierwsze dziecko .zs-film, więc plakietka, licznik i stopka leżą nad nim. */
+.zs-zdjecie { position: absolute; display: block; max-width: none; max-height: none; margin: 0; pointer-events: none; user-select: none; }
+/* Zejście 1a, Task 7: podpis przy linii dawnego brzegu (left/top = rzut kotwicy linii w kadrze, GeologiaZejscieKlif) — nad linią */
+.zs-podpis { position: absolute; margin: 0; transform: translate(-50%, calc(-100% - .45em)); padding: .08em .5em; font-size: .78em;
+  font-weight: 500; letter-spacing: .04em; white-space: nowrap; color: #f6e7c1; background: rgba(8, 11, 15, .45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85); }
