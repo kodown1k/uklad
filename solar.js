@@ -980,12 +980,20 @@ function applyTrueScale(on){
   if(on){
     if(!trueDots){ trueDots=new THREE.Points(new THREE.BufferGeometry(),
       new THREE.PointsMaterial({color:0xffffff, size:4, sizeAttenuation:false, transparent:true, depthWrite:false})); scene.add(trueDots); }
-    const pts = bodies.map(b=>worldPos(b));                         // kropki = pozycje planet (widoczne mimo realnie znikomych rozmiarów)
-    if(em){ const mm=em.pivot.children[0]; mm.updateWorldMatrix(true,false); pts.push(mm.getWorldPosition(new THREE.Vector3())); }  // + Księżyc
-    trueDots.geometry.setFromPoints(pts);
+    updateTrueDots();
     trueDots.visible=true;
   } else if(trueDots) trueDots.visible=false;
   updateMoonOrbits();
+}
+// Białe kropki „Prawdziwej skali” = planety + Księżyc (widoczne mimo realnie znikomych rozmiarów). Jedno źródło
+// zestawu punktów dla applyTrueScale i placeBodiesAt (co klatkę) — bufor nadpisywany w miejscu, bez nowej alokacji.
+function updateTrueDots(){
+  const pts = bodies.map(b=>worldPos(b));
+  const eb = bodies.find(b=>b.data.earth), em = eb && eb.data._moons && eb.data._moons[0];
+  if(em){ const mm=em.pivot.children[0]; mm.updateWorldMatrix(true,false); pts.push(mm.getWorldPosition(new THREE.Vector3())); }  // + Księżyc
+  const a = trueDots.geometry.attributes.position;
+  if(a && a.count === pts.length){ pts.forEach((v,i)=>a.setXYZ(i, v.x, v.y, v.z)); a.needsUpdate = true; trueDots.geometry.computeBoundingSphere(); }
+  else trueDots.geometry.setFromPoints(pts);
 }
 // initial belt placement (compressed)
 (()=>{ const [i,o]=beltBounds(); positionBelt(i,o); })();
@@ -1303,14 +1311,10 @@ function startReality(){
   reality.active = true;
   reality.clockMs = Date.now(); reality.satAccum = 0;
   reality.savedFar = camera.far; camera.far = 60000; camera.updateProjectionMatrix();
-  const jd = Ephemeris.julianDate(Date.now());
-  // planety na realne pozycje (pivot=0, pozycja bezpośrednio w group.position 3D)
-  bodies.forEach(b=>{
-    const el = Ephemeris.REAL_PLANETS.find(p=>p.id===b.data.id);
-    if(!el) return;
-    const v = eclToScene(Ephemeris.positionAt(el, jd));
-    b.pivot.rotation.y = 0; b.group.position.copy(v);
-  });
+  const jd = Ephemeris.julianDate(reality.clockMs);
+  // planety na realne pozycje (pivot=0, pozycja bezpośrednio w group.position 3D); dalej co klatkę z animate()
+  bodies.forEach(b=>{ if(Ephemeris.REAL_PLANETS.some(p=>p.id===b.data.id)) b.pivot.rotation.y = 0; });
+  placeBodiesAt(reality.clockMs);
   // zamiast kołowych pierścieni — narysuj realne, nachylone orbity planet z ephemeryd
   bodies.forEach(b=>{ b.data._orbitLine.visible = false; });
   reality.planetOrbits = [];
@@ -2825,11 +2829,7 @@ function exitFlight(){
   reality.clockMs = Date.now();                       // snap pasywnego zegara na realne „teraz"
   // planety/komety zostały pod warpem przesunięte w „przyszłość" — wróć je na realne „teraz",
   // żeby pasywny widok nie startował z planetami w złym miejscu:
-  const jdExit = Ephemeris.julianDate(reality.clockMs);
-  bodies.forEach(b=>{ const el = Ephemeris.REAL_PLANETS.find(p=>p.id===b.data.id);
-    if(el) b.group.position.copy(eclToScene(Ephemeris.positionAt(el, jdExit))); });
-  reality.cometMarkers.forEach(mk=>{ const c = COMETS.find(x=>x.id===mk.userData.cometId);
-    if(c) mk.position.copy(eclToScene(Ephemeris.positionAt(c, jdExit))); });
+  placeBodiesAt(reality.clockMs);
   if(ship.mesh) ship.mesh.visible = false;
   if(ship.orbitLine) ship.orbitLine.visible = false;
   if(ship.predictLine) ship.predictLine.visible = false;
@@ -5389,7 +5389,8 @@ function animate(){
 
   // === Kosmiczny zoom: gate skali ===
   // Gdy NIE jesteśmy w Układzie Słonecznym (interstellar lub obcy układ) — render osobną ścieżką.
-  // Gałąź pasywna 1:1 poniżej (Rzeczywistość/lot) uruchamia się WYŁĄCZNIE dla (system + sol) → bit-w-bit.
+  // Gałąź pasywna 1:1 poniżej (Rzeczywistość/lot) uruchamia się WYŁĄCZNIE dla (system + sol) → bit-w-bit
+  // (wyjątek: placeBodiesAt co klatkę — planety idą za zegarem sceny, CLAUDE.md „Filar 1:1”).
   if(!(cosmos.scale==='system' && cosmos.systemId==='sol')){
     animateCosmos(dt);
     controls.update();                       // PRZED rzutem etykiet — inaczej etykiety rzutowane kamerą sprzed damping = lag o klatkę („pływanie")
@@ -5454,21 +5455,10 @@ function animate(){
     for(let i=0;i<flowOrbitMats.length;i++) flowOrbitMats[i].uniforms.uTime.value = flowT;
     const jdNow = Ephemeris.julianDate(clockMs);
     const sceneHours = dtScene / 3600;
-    // §4.5 — pod warpem przesuwaj planety i komety na pozycje analityczne dla jdNow,
-    // żeby orbita statku (live ephemeris) i przejścia SOI nie rozjechały się z meshami.
-    // TYLKO w locie (inFlight) — pasywny render zostaje BIT-W-BIT (przy warp=1 pozycje
-    // analityczne = startReality; planety i tak ledwo drgają w czasie rzeczywistym).
-    if(inFlight){
-      bodies.forEach(b=>{
-        const el = Ephemeris.REAL_PLANETS.find(p=>p.id===b.data.id);
-        if(el) b.group.position.copy(eclToScene(Ephemeris.positionAt(el, jdNow)));
-      });
-      reality.cometMarkers.forEach(mk=>{
-        const c = COMETS.find(x=>x.id===mk.userData.cometId);
-        if(c) mk.position.copy(eclToScene(Ephemeris.positionAt(c, jdNow)));
-      });
-      if(trueDots && trueDots.visible) trueDots.geometry.setFromPoints(bodies.map(worldPos));   // białe markery planet też pod warpem
-    }
+    // Planety i komety co klatkę na pozycje z efemeryd dla zegara sceny — w locie (warp: orbita statku i SOI
+    // zgodne z meshami) i w widoku pasywnym (przestawiony reality.clockMs przesuwa Ziemię po orbicie, więc pora
+    // roku zgadza się z datą; sonda scripts/probe-planety-zegar.mjs). Film (kino) ustawia ciała swoim zegarem.
+    if(inFlight || !kino.active) placeBodiesAt(clockMs);
     bodies.forEach(b=>{
       if(b.data.id === 'earth'){
         // Ziemia: obróć tak, by długość lokalnego południa (z UTC) ORAZ szerokość podsłoneczna
@@ -5765,8 +5755,8 @@ addEventListener('keydown', e=>{ if(e.key==='Escape'){
 /* ============================================================
    Tryb filmowy ?film — „Voyager 1 na granicy dnia świetlnego"
    Oś czasu i kamera: kino.js (czysta matematyka, testowana). Tu: kotwice ze sceny, zegar filmu
-   (sondy przez probeClockMs, planety przez placeBodiesAt — jednorazowe zapisy poza animate, gałąź
-   pasywna nietknięta), napisy, letterbox, dźwięk z Web Audio. Pętla kamery = własny rAF po animate
+   (sondy przez probeClockMs, planety i komety przez placeBodiesAt — w filmie zegarem filmu, poza filmem
+   co klatkę z animate zegarem sceny), napisy, letterbox, dźwięk z Web Audio. Pętla kamery = własny rAF po animate
    (controls wyłączone, min/maxDistance zdjęte → controls.update() nie zmienia pozy).
    ============================================================ */
 Object.assign(kino, { t0:0, raf:0, crossMs:0, downMs:0, ld:null, mk:null, pr:1, saved:null, cues:null,
@@ -5776,11 +5766,14 @@ const KINO_PROBE = 'voyager1';
 // znika po 19.11, żeby film nie wołał do akcji, która się skończyła. Źródło: science.nasa.gov/…/shine-bright-for-voyagers-light-day/
 const KINO_VGR_UNTIL = Date.UTC(2026, 10, 19);
 
+// JEDYNE miejsce ustawiania pozycji planet i komet z efemeryd (start, każda klatka animate, wyjście z lotu, film).
 function placeBodiesAt(ms){
   const jd = Ephemeris.julianDate(ms);
   bodies.forEach(b=>{ const el = Ephemeris.REAL_PLANETS.find(p=>p.id===b.data.id);
     if(el) b.group.position.copy(eclToScene(Ephemeris.positionAt(el, jd))); });
-  if(trueDots && trueDots.visible) trueDots.geometry.setFromPoints(bodies.map(worldPos));
+  reality.cometMarkers.forEach(mk=>{ const c = COMETS.find(x=>x.id===mk.userData.cometId);
+    if(c) mk.position.copy(eclToScene(Ephemeris.positionAt(c, jd))); });
+  if(trueDots && trueDots.visible) updateTrueDots();
 }
 
 // Etykiety błon dnia świetlnego to napisy w scenie: na starcie filmu i pod kartą końcową schowane wszystkie (etykieta
