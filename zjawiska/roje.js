@@ -6,7 +6,9 @@
    - lamSlonca / chwilaLamS: długość Słońca J2000 z pozycji Ziemi w ephemeris.js (+180°) i jej odwrotność,
    - oknoRoku / aktywny: okno aktywności roku maksimum i model aktywności 0..1 (spadek wykładniczy w λ☉),
    - radiantW / wysokoscRadiantu: położenie radiantu (interpolacja tabeli) i jego wysokość nad horyzontem,
-   - widziane: ZHR → liczba meteorów na godzinę przy danej wysokości radiantu i zasięgu gwiazdowym.
+   - widziane: ZHR → liczba meteorów na godzinę przy danej wysokości radiantu i zasięgu gwiazdowym,
+   - elementyDoPositionAt / pozycjaCiala: elementy z epoką → kształt Ephemeris.positionAt; położenie ciała macierzystego,
+   - odlegloscOdOrbity / szerokoscStrugi: odległość Ziemi od krzywej orbity; szerokość strugi z okna aktywności.
    Kąty w stopniach, czas jako dzień juliański (JD, UTC). */
 (function (root) {
   var Eph = (typeof require !== 'undefined') ? require('../ephemeris.js') : root.Ephemeris;
@@ -19,7 +21,38 @@
   var DZIEN_RE = /^(\d\d)-(\d\d)$/;
 
   /* ---------- dane ---------- */
-  var ROJE = [];
+  // Liczby wyłącznie ze źródeł z docs/superpowers/zrodla/ursydy-zrodla-pierwotne.md (Ź, numer sekcji w komentarzu).
+  var IMO_2026 = 'https://www.imo.net/files/meteor-shower/cal2026.pdf';
+  var EMETEORNEWS = 'https://www.emeteornews.net/2020/12/17/ursids-urs015-major-or-minor-shower-another-outburst-in-2020';
+  var URSYDY_PRZEGLAD = { url: EMETEORNEWS, sila: 'W',
+    opis: 'Przegląd historii wybuchów Ursydów (Miskotte i in., eMeteorNews 2020), tabela lat z cytatami ZHR.' };
+  var ROJE = [
+    { id: 'ursydy', nazwa: 'Ursydy', kodIAU: '015 URS',
+      kalendarz: { rok: 2026, aktywnosc: ['12-17', '12-26'], lamSMaks: 270.7, zhr: 10,          // Ź 1
+        zhrUwaga: 'occasionally variable up to 50', v: 33, r: 2.8,
+        zrodlo: { url: IMO_2026, sila: 'O',
+          opis: 'Kalendarz IMO 2026 (IMO INFO(3-25)), tabela 5 na s. 26, wiersz Ursids (015 URS); uwaga o zmienności ZHR (zhrUwaga) z opisu roju w kalendarzu IMO 2027, https://www.imo.net/files/meteor-shower/cal2027.pdf.' } },
+      radiant: { punkty: [{ dzien: '12-20', ra: 217, dec: 76 }, { dzien: '12-25', ra: 217, dec: 74 }],   // Ź 1
+        zrodlo: { url: IMO_2026, sila: 'O',
+          opis: 'Kalendarz IMO 2026, tabela 6 na s. 27: położenie radiantu Ursydów 20 i 25 grudnia.' } },
+      cialo: { nazwa: '8P/Tuttle', rodzaj: 'kometa',                                              // Ź 2
+        orbita: { a: 5.70699, e: 0.8207612216, i: 54.96331811, wezel: 270.1809477, argPeri: 207.4891738,
+          M: 140.2776602, epoka: 2461396.5 },
+        moidZiemi: 0.0952731,
+        zrodlo: { url: 'https://ssd.jpl.nasa.gov/api/horizons.api', sila: 'O',
+          opis: 'JPL Horizons, elementy oskulacyjne 8P/Tuttle na 2026-12-22 00:00 TDB (rozwiązanie K215/24, ekliptyka J2000), moidZiemi 0,0952731 AU to wartość bazy SBDB dla rozwiązania K215/24 z epoki 2008-08-22 (https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=8P&full-prec=true&phys-par=true), a dla elementów z pola orbita (2026) najmniejsza odległość orbity od Ziemi w chwili maksimum wynosi 0,0910 AU.' } },
+      strumien: { orbita: { a: 4.87, e: 0.807, i: 52.6, wezel: 270.1, argPeri: 205.6 }, vg: 32.9, n: 62,   // Ź 3
+        zrodlo: { url: 'https://ceresiaumdc.ta3.sk/downloads/lists_shw_data/streamestablisheddata.txt', sila: 'O',
+          opis: 'Baza IAU MDC, lista rojów ustalonych, wiersz 00148 roju 00015 URS (Jenniskens i in. 2016, Icarus 266, 331, CAMS).' } },
+      wybuchy: [                                                                                    // Ź 4
+        { rok: 1945, zhr: 108, uwaga: 'zgłoszone 169, po analizie Ceplechy szczyt 108', zrodlo: URSYDY_PRZEGLAD },
+        { rok: 1986, zhr: 122, zrodlo: URSYDY_PRZEGLAD },
+        { rok: 2000, zhr: 90,
+          zrodlo: { url: 'https://api.semanticscholar.org/graph/v1/paper/DOI:10.1006/icar.2002.6855?fields=title,abstract,year,venue', sila: 'P',
+            opis: 'Jenniskens, Lyytinen i in. 2002, Icarus 159, 197–209 (DOI 10.1006/icar.2002.6855), abstrakt: szczyt 22.12.2000 o 8:06 UT, ZHR ok. 90.' } },
+        { rok: 2014, zhr: 50, uwaga: 'powyżej 50', zrodlo: URSYDY_PRZEGLAD }
+      ] }
+  ];
 
   function roj(id) {
     for (var i = 0; i < ROJE.length; i++) if (ROJE[i].id === id) return ROJE[i];
@@ -59,14 +92,21 @@
   }
 
   // Chwila, w której λ☉ = lamS, w pobliżu oszacowania `szac`: bisekcja po różnicy zawiniętej do (−180, 180]
-  // w przedziale szac ± ZAPAS (tam różnica rośnie monotonicznie od ok. −ZAPAS° do +ZAPAS°).
-  function przejscie(lamS, szac) {
+  // w przedziale szac ± ZAPAS (tam różnica rośnie monotonicznie od ok. −ZAPAS° do +ZAPAS°). `rok` tylko do komunikatu.
+  function przejscie(lamS, szac, rok) {
     var lo = szac - ZAPAS, hi = szac + ZAPAS;
     for (var k = 0; k < 60 && hi - lo > 1e-9; k++) {
       var s = (lo + hi) / 2;
       if (zawin180(lamSlonca(s) - lamS) < 0) lo = s; else hi = s;
     }
-    return (lo + hi) / 2;
+    var t = (lo + hi) / 2;
+    // Zbieżność: przejście musiało leżeć w przedziale szac ± ZAPAS; inaczej bisekcja kończy na brzegu przedziału
+    // (albo na NaN przy niepoprawnym wejściu) i wynik nie ma żądanej długości. Przez publiczne funkcje z poprawnymi
+    // danymi nieosiągalne (oszacowanie z ruchu średniego myli się o mniej niż 2°), więc bez testu.
+    if (!(Math.abs(zawin180(lamSlonca(t) - lamS)) < 1e-6)) {
+      throw new Error('przejscie: brak zbieżności dla λ☉ = ' + lamS + '° (rok ' + rok + ')');
+    }
+    return t;
   }
 
   // Pierwsza chwila od 1 stycznia `rok` 00:00 UTC, w której λ☉ = lamS. Rok kalendarzowy obejmuje ok. 360° λ☉:
@@ -76,14 +116,14 @@
   function chwilaLamS(lamS, rok) {
     var t0 = jdUTC(rok, 1, 1);
     var d = zawin360(lamS - lamSlonca(t0));
-    return przejscie(lamS, t0 + d / TEMPO);
+    return przejscie(lamS, t0 + d / TEMPO, rok);
   }
   // Najbliższa chwila z λ☉ = lamS nie później (kierunek −1) albo nie wcześniej (+1) niż `ref`.
   function przejscieOd(lamS, ref, kierunek) {
     var lamRef = lamSlonca(ref);
     var d = kierunek < 0 ? zawin360(lamRef - lamS) : zawin360(lamS - lamRef);
     if (d === 0) return ref;
-    var t = przejscie(lamS, ref + kierunek * d / TEMPO);
+    var t = przejscie(lamS, ref + kierunek * d / TEMPO, rokUTC(ref));
     return kierunek < 0 ? Math.min(t, ref) : Math.max(t, ref);
   }
 
@@ -186,6 +226,77 @@
     return w.kalendarz.zhr * Math.sin(h / DEG) / Math.pow(w.kalendarz.r, 6.5 - war.lm);
   }
 
+  /* ---------- geometria orbit ---------- */
+  var GAUSS = 0.9856076686;                   // ruch średni przy a = 1 AU [°/dobę] (stała Gaussa k w stopniach)
+  var J2000 = 2451545.0;
+
+  function ruchSredni(a) { return GAUSS / Math.pow(a, 1.5); }   // [°/dobę]
+
+  // Adapter elementów z epoką { a, e, i, wezel, argPeri, M, epoka } na kształt Ephemeris.positionAt / sampleOrbit:
+  // peri = długość peryhelium [0, 360), L = średnia długość w J2000 [0, 360), LR = jej tempo na stulecie. Po scaleniu gałęzi
+  // feat/komety-w-czasie ciało tej funkcji zastępuje wywołanie Ephemeris.elementsFromPerihelion.
+  function elementyDoPositionAt(o) {
+    var n = ruchSredni(o.a), peri = zawin360(o.wezel + o.argPeri);
+    return { a: o.a, e: o.e, I: o.i, L: zawin360(peri + o.M - n * (o.epoka - J2000)), peri: peri, node: o.wezel,
+      LR: n * 36525 };
+  }
+
+  // Punkt orbity (AU, ekliptyka J2000) dla anomalii prawdziwej nu [°].
+  function punktOrbity(o, nu) {
+    return Eph.orbitalToEcliptic(o.a, o.e, o.i / DEG, o.wezel / DEG, o.argPeri / DEG, nu / DEG);
+  }
+
+  // Położenie ciała macierzystego w chwili jd, niezależnie od elementyDoPositionAt: anomalia średnia z epoki
+  // i ruchu średniego → równanie Keplera → anomalia prawdziwa → orbitalToEcliptic.
+  function pozycjaCiala(w, jd) {
+    var o = w.cialo.orbita;
+    var M = zawin180(o.M + ruchSredni(o.a) * (jd - o.epoka)) / DEG;
+    var E = Eph.solveKepler(M, o.e);
+    var nu = 2 * Math.atan2(Math.sqrt(1 + o.e) * Math.sin(E / 2), Math.sqrt(1 - o.e) * Math.cos(E / 2));
+    return punktOrbity(o, nu * DEG);
+  }
+
+  function odl(p, q) { return Math.sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z)); }
+
+  // { au, nu }: najmniejsza odległość Ziemi w chwili jd od krzywej orbity (elipsa) i anomalia prawdziwa [°, 0–360)
+  // jej najbliższego punktu. Próbki co 0,1° po całym obiegu, potem złoty podział w otoczeniu najlepszej próbki.
+  function odlegloscOdOrbity(o, jd) {
+    if (!(o.e < 1)) throw new Error('odlegloscOdOrbity: tylko orbita eliptyczna (e = ' + o.e + ')');
+    var z = Eph.positionAt(ziemia(), jd);
+    var f = function (nu) { return odl(punktOrbity(o, nu), z); };
+    var krok = 0.1, best = 0, bestD = Infinity;
+    for (var k = 0; k < 3600; k++) {
+      var d = f(k * krok);
+      if (d < bestD) { bestD = d; best = k * krok; }
+    }
+    var G = (Math.sqrt(5) - 1) / 2, lo = best - krok, hi = best + krok;
+    var x1 = hi - G * (hi - lo), x2 = lo + G * (hi - lo), f1 = f(x1), f2 = f(x2);
+    while (hi - lo > 1e-9) {
+      if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - G * (hi - lo); f1 = f(x1); }
+      else { lo = x1; x1 = x2; f1 = f2; x2 = lo + G * (hi - lo); f2 = f(x2); }
+    }
+    var nu = (lo + hi) / 2;
+    return { au: f(nu), nu: zawin360(nu) };
+  }
+
+  function roznica(p, q) { return { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z }; }
+  function kat(u, v) {                        // kąt między wektorami [°]
+    var c = (u.x * v.x + u.y * v.y + u.z * v.z) / (Math.sqrt(u.x * u.x + u.y * u.y + u.z * u.z) * Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
+    return Math.acos(Math.max(-1, Math.min(1, c))) * DEG;
+  }
+
+  // Szerokość strugi [AU] w roku maksimum `rok`: cięciwa drogi Ziemi od początku do końca okna aktywności razy
+  // sinus kąta między prędkością strumienia (styczna do jego orbity w punkcie najbliższym Ziemi w maksimum, zwrot
+  // ruchu = rosnąca anomalia prawdziwa) a prędkością Ziemi w maksimum.
+  function szerokoscStrugi(w, rok) {
+    var okno = oknoRoku(w, rok), ziem = ziemia(), o = w.strumien.orbita;
+    var cieciwa = odl(Eph.positionAt(ziem, okno.do), Eph.positionAt(ziem, okno.od));
+    var nu = odlegloscOdOrbity(o, okno.maks).nu, h = 1e-4, dt = 1e-3;
+    var vStrumienia = roznica(punktOrbity(o, nu + h), punktOrbity(o, nu - h));
+    var vZiemi = roznica(Eph.positionAt(ziem, okno.maks + dt), Eph.positionAt(ziem, okno.maks - dt));
+    return cieciwa * Math.sin(kat(vStrumienia, vZiemi) / DEG);
+  }
+
   /* ---------- walidacja wpisu ---------- */
   function liczba(v) { return typeof v === 'number' && isFinite(v); }
   function napis(v) { return typeof v === 'string' && v.length > 0; }
@@ -195,9 +306,10 @@
   function nieujemna(v) { return liczba(v) && v >= 0; }
   function calkowita(v) { return liczba(v) && Math.floor(v) === v; }
   function kat360(v) { return liczba(v) && v >= 0 && v < 360; }
+  var DNI_MIESIACA = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];   // luty: 29 (dzień bez roku)
   function dzien(v) {
     var md = parsujDzien(v);
-    return !!md && md.m >= 1 && md.m <= 12 && md.d >= 1 && md.d <= 31;
+    return !!md && md.m >= 1 && md.m <= 12 && md.d >= 1 && md.d <= DNI_MIESIACA[md.m - 1];
   }
 
   // Schemat: pole → { wym: wymagane?, ok: test wartości, opis: co ma być, pod: schemat obiektu, el: schemat elementu tablicy }.
@@ -300,7 +412,9 @@
   var api = {
     ROJE: ROJE, roj: roj, sprawdzRoj: sprawdzRoj,
     lamSlonca: lamSlonca, chwilaLamS: chwilaLamS, oknoRoku: oknoRoku, aktywny: aktywny,
-    radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane
+    radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane,
+    elementyDoPositionAt: elementyDoPositionAt, pozycjaCiala: pozycjaCiala,
+    odlegloscOdOrbity: odlegloscOdOrbity, szerokoscStrugi: szerokoscStrugi
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ZjawiskaRoje = api;
