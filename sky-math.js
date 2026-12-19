@@ -23,7 +23,27 @@
     return { x: ax, y: az, z: ay };
   }
 
-  var api = { raDecToSceneDir: raDecToSceneDir, EPS: EPS };
+  // RA/Dec [°], szerokość obserwatora [°], czas gwiazdowy lokalny [°] → wysokość i azymut [°].
+  // Azymut od północy przez wschód, 0–360.
+  function raDecToHorizon(raDeg, decDeg, latDeg, lstDeg){
+    var H = (lstDeg - raDeg) * DEG, dec = decDeg * DEG, lat = latDeg * DEG;
+    var sinAlt = Math.sin(dec) * Math.sin(lat) + Math.cos(dec) * Math.cos(lat) * Math.cos(H);
+    sinAlt = Math.max(-1, Math.min(1, sinAlt));
+    var alt = Math.asin(sinAlt);
+    // azymut od północy: atan2(−cosδ·sinH, sinδ·cosφ − cosδ·sinφ·cosH)
+    var az = Math.atan2(-Math.cos(dec) * Math.sin(H),
+      Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.sin(lat) * Math.cos(H)) / DEG;
+    az = ((az % 360) + 360) % 360;
+    return { alt: alt / DEG, az: az };
+  }
+
+  // wysokość/azymut [°] → wektor jednostkowy układu łąki: +y zenit, +z północ, +x zachód.
+  function horizonToLocal(altDeg, azDeg){
+    var a = altDeg * DEG, z = azDeg * DEG;
+    return { x: -Math.cos(a) * Math.sin(z), y: Math.sin(a), z: Math.cos(a) * Math.cos(z) };
+  }
+
+  var api = { raDecToSceneDir: raDecToSceneDir, raDecToHorizon: raDecToHorizon, horizonToLocal: horizonToLocal, EPS: EPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SkyMath = api;
 })(typeof self !== 'undefined' ? self : this);
