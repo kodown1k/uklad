@@ -878,6 +878,52 @@
       }
     }
   ];
+  // Wymowa dla lektora (zadanie 15): klucz = DOKŁADNY tekst zdania narracji, wartość = tekst czytany (liczby słownie,
+  // nazwa komety fonetycznie, interpunkcja dla syntezy). Przypięta do tekstu zdania, nie do jego numeru: po zmianie
+  // zdania wymowa zostaje osierocona i wczytanie definicji kończy się wyjątkiem (inaczej nagranie byłoby „aktualne”,
+  // a lektor mówiłby co innego niż napis); zmiana klucza bez wartości — liczby napisu ≠ liczby tekstu czytanego
+  // (test/zjawiska-ursydy.test.js). Z niej powstaje `krok.wymowa` (kontrakt silnika: indeks zdania od 0 → tekst czytany).
+  var WYMOWA = {
+    'Jest noc z 22 na 23 grudnia 2026 roku, kilka minut po jedenastej.': 'Jest noc z dwudziestego drugiego na dwudziestego trzeciego grudnia dwa tysiące dwudziestego szóstego roku, kilka minut po jedenastej.',
+    'Samolot, który mruga na tym samym niebie, leci około 11 kilometrów nad ziemią.': 'Samolot, który mruga na tym samym niebie, leci około jedenastu kilometrów nad ziemią.',
+    'Stacja kosmiczna krąży na wysokości około 400 kilometrów.': 'Stacja kosmiczna krąży na wysokości, około czterystu kilometrów.',
+    'Meteory świecą pomiędzy nimi: od 120 do 80 kilometrów nad ziemią.': 'Meteory świecą pomiędzy nimi: od stu dwudziestu do osiemdziesięciu kilometrów nad ziemią.',
+    'Taki okruch wpada w powietrze z prędkością 33 kilometrów na sekundę.': 'Taki okruch wpada w powietrze z prędkością trzydziestu trzech kilometrów na sekundę.',
+    'W czasie jednej klatki filmu, jednej sześćdziesiątej sekundy, przelatuje 550 metrów.': 'W czasie jednej klatki filmu, jednej sześćdziesiątej sekundy, przelatuje pięćset pięćdziesiąt metrów.',
+    'Nazywa się 8P/Tuttle, a jej jądro, bryła lodu i pyłu, ma 4,5 kilometra średnicy.': 'Nazywa się osiem pe Tatl, a jej jądro, bryła lodu i pyłu, ma cztery i pół kilometra średnicy.',
+    'Okrąża Słońce raz na 13,6 roku po wydłużonej pętli.': 'Okrąża Słońce raz na trzynaście i sześć dziesiątych roku po wydłużonej pętli.',
+    'Jej pętla stoi do drogi Ziemi prawie na sztorc: jest pochylona o 55 stopni.': 'Jej pętla stoi do drogi Ziemi prawie na sztorc: jest pochylona o pięćdziesiąt pięć stopni.',
+    'W grudniu 2026 roku komety tu nie ma.': 'W grudniu dwa tysiące dwudziestego szóstego roku komety tu nie ma.',
+    'Jest po drugiej stronie pętli, 10 razy dalej od Słońca niż Ziemia, i wciąż się oddala.': 'Jest po drugiej stronie pętli, dziesięć razy dalej od Słońca niż Ziemia, i wciąż się oddala.',
+    'Między nimi zostaje przerwa szeroka na 14 milionów kilometrów, 35 razy tyle, ile dzieli Ziemię od Księżyca.': 'Między nimi zostaje przerwa szeroka na czternaście milionów kilometrów, trzydzieści pięć razy tyle, ile dzieli Ziemię od Księżyca.',
+    'Trzyma je w rytmie: na każde 14 swoich okrążeń Słońca pozwala im zrobić 12.': 'Trzyma je w rytmie: na każde czternaście swoich okrążeń Słońca pozwala im zrobić dwanaście.',
+    'W grudniu 1945 roku w Ziemię trafił pył, który kometa zostawiła w roku 1392.': 'W grudniu tysiąc dziewięćset czterdziestego piątego roku w Ziemię trafił pył, który kometa zostawiła w roku tysiąc trzysta dziewięćdziesiątym drugim.',
+    'Ziemia wjeżdża w strugę 17 grudnia i wyjeżdża z niej 26.': 'Ziemia wjeżdża w strugę siedemnastego grudnia i wyjeżdża z niej dwudziestego szóstego.',
+    'Przez te dni pokonuje 26 milionów kilometrów.': 'Przez te dni pokonuje dwadzieścia sześć milionów kilometrów.',
+    'Tnie strugę na ukos, więc sama struga jest węższa: ma w poprzek około 21 milionów kilometrów.': 'Tnie strugę na ukos, więc sama struga jest węższa: ma w poprzek około dwudziestu jeden milionów kilometrów.',
+    'W kalendarzach przy Ursydach stoi liczba 10: dziesięć meteorów na godzinę.': 'W kalendarzach przy Ursydach stoi liczba dziesięć: dziesięć meteorów na godzinę.',
+    'Na twojej łące radiant stoi niżej, 41 stopni nad horyzontem.': 'Na twojej łące radiant stoi niżej, czterdzieści jeden stopni nad horyzontem.',
+    'Pod naprawdę ciemnym niebem zobaczyłbyś stąd około 7 kresek na godzinę, a nad ranem, gdy radiant się wzniesie, do 9.': 'Pod naprawdę ciemnym niebem zobaczyłbyś stąd około siedmiu kresek na godzinę, a nad ranem, gdy radiant się wzniesie, do dziewięciu.',
+    'A w noc wybuchu, takiego jak w 1986 roku, z tej samej łąki pod ciemnym niebem widziałbyś 80 kresek na godzinę: jedną co 45 sekund.': 'A w noc wybuchu, takiego jak w tysiąc dziewięćset osiemdziesiątym szóstym roku, z tej samej łąki pod ciemnym niebem widziałbyś osiemdziesiąt kresek na godzinę: jedną co czterdzieści pięć sekund.',
+    'Tam, wysoko nad południem, świeci Księżyc, tej nocy oświetlony w 98 procentach.': 'Tam, wysoko nad południem, świeci Księżyc, tej nocy oświetlony w dziewięćdziesięciu ośmiu procentach.',
+    'W 2026 roku nie ma przed nim ucieczki: świeci całą noc i zachodzi dopiero, gdy już świta.': 'W dwa tysiące dwudziestym szóstym roku nie ma przed nim ucieczki: świeci całą noc i zachodzi dopiero, gdy już świta.',
+    'W noc maksimum w 2027 roku jest oświetlony w 21 procentach, w 2028 w 36, w 2029 znów w 97, a w 2030 zaledwie w 5.': 'W noc maksimum w dwa tysiące dwudziestym siódmym roku jest oświetlony w dwudziestu jeden procentach, w dwa tysiące dwudziestym ósmym w trzydziestu sześciu, w dwa tysiące dwudziestym dziewiątym znów w dziewięćdziesięciu siedmiu, a w dwa tysiące trzydziestym zaledwie w pięciu.',
+    // zdanie bez liczb po nieudanych syntezach (urwane): zmieniona tylko interpunkcja
+    'Stąd Ursydy.': 'Stąd: Ursydy.'
+  };
+  (function () {
+    var uzyte = {};
+    kroki.forEach(function (k) {
+      L.podzielNaZdania(k.narracja).forEach(function (z, i) {
+        if (!Object.prototype.hasOwnProperty.call(WYMOWA, z)) return;
+        (k.wymowa = k.wymowa || {})[i] = WYMOWA[z];
+        uzyte[z] = true;
+      });
+    });
+    Object.keys(WYMOWA).forEach(function (z) {
+      if (!uzyte[z]) throw new Error('Ursydy: wymowa bez zdania w narracji: „' + z + '” — popraw klucz ORAZ tekst czytany, potem nagraj wers (scripts/gen-lektor.mjs)');
+    });
+  })();
   // Kadr smoke (`tPogl`): chwila z kotwicy zdarzenia kroku (smuga w locie, nakładka z przedłużeniami, noc wybuchu).
   var POGL = { laka: ['smuga', 0.3], skad: ['wstecz', 4], ziarenko: ['smuga', 0.45], ile: ['wybuch', 7.7], klamra: ['smuga', 0.3],
     stulecia: ['zsuw', 6], struga: ['jazda', S_JAZDA / 2] };
@@ -919,7 +965,9 @@
     miejsce: MIEJSCE,
     planszaWTymRoku: planszaWTymRoku,
     kadrKsiezyca: KADR_KSIEZYCA,
-    czlowiek: { pozycja: CZLOWIEK.slice(), strefa: STREFA_CZLOWIEKA.slice() }
+    czlowiek: { pozycja: CZLOWIEK.slice(), strefa: STREFA_CZLOWIEKA.slice() },
+    // wersy do nagrania lektora [{ id, tekst, wymowa }] (scripts/gen-lektor.mjs, scripts/odsluch-lektor.mjs)
+    wszystkieWersy: function () { return L.wersyDoNagran(definicja); }
   };
 
   if (wNode) module.exports = definicja;
