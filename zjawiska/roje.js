@@ -8,7 +8,9 @@
    - radiantW / wysokoscRadiantu: położenie radiantu (interpolacja tabeli) i jego wysokość nad horyzontem,
    - widziane: ZHR → liczba meteorów na godzinę przy danej wysokości radiantu i zasięgu gwiazdowym,
    - elementyDoPositionAt / pozycjaCiala: elementy z epoką → kształt Ephemeris.positionAt; położenie ciała macierzystego,
-   - odlegloscOdOrbity / szerokoscStrugi: odległość Ziemi od krzywej orbity; szerokość strugi z okna aktywności.
+   - odlegloscOdOrbity / szerokoscStrugi: odległość Ziemi od krzywej orbity; szerokość strugi z okna aktywności,
+   - gwiazdyKatalogu / nieboHoryzontu: gwiazdy z geo/sky-data.json i ich położenie nad horyzontem obserwatora,
+   - smugi / nakladka: deterministyczny generator smug od radiantu; kilka godzin nocy na jednym kadrze.
    Kąty w stopniach, czas jako dzień juliański (JD, UTC). */
 (function (root) {
   var Eph = (typeof require !== 'undefined') ? require('../ephemeris.js') : root.Ephemeris;
@@ -228,17 +230,19 @@
 
   /* ---------- geometria orbit ---------- */
   var GAUSS = 0.9856076686;                   // ruch średni przy a = 1 AU [°/dobę] (stała Gaussa k w stopniach)
-  var J2000 = 2451545.0;
 
   function ruchSredni(a) { return GAUSS / Math.pow(a, 1.5); }   // [°/dobę]
 
   // Adapter elementów z epoką { a, e, i, wezel, argPeri, M, epoka } na kształt Ephemeris.positionAt / sampleOrbit:
-  // peri = długość peryhelium [0, 360), L = średnia długość w J2000 [0, 360), LR = jej tempo na stulecie. Po scaleniu gałęzi
-  // feat/komety-w-czasie ciało tej funkcji zastępuje wywołanie Ephemeris.elementsFromPerihelion.
+  // peri = długość peryhelium [0, 360), L = średnia długość w J2000 [0, 360), LR = jej tempo na stulecie (plus tp, q).
+  // Jedno źródło wzoru: Ephemeris.elementsFromPerihelion; tu tylko zamiana anomalii średniej M z epoki na moment
+  // peryhelium tp = epoka − M / n (M w stopniach, n w °/dobę) i zawinięcie peri i L do [0, 360).
   function elementyDoPositionAt(o) {
-    var n = ruchSredni(o.a), peri = zawin360(o.wezel + o.argPeri);
-    return { a: o.a, e: o.e, I: o.i, L: zawin360(peri + o.M - n * (o.epoka - J2000)), peri: peri, node: o.wezel,
-      LR: n * 36525 };
+    var n = ruchSredni(o.a);
+    var el = Eph.elementsFromPerihelion({ a: o.a, e: o.e, i: o.i, om: o.wezel, w: o.argPeri, tp: o.epoka - o.M / n, n: n });
+    el.peri = zawin360(el.peri);
+    el.L = zawin360(el.L);
+    return el;
   }
 
   // Punkt orbity (AU, ekliptyka J2000) dla anomalii prawdziwej nu [°].
@@ -295,6 +299,170 @@
     var vStrumienia = roznica(punktOrbity(o, nu + h), punktOrbity(o, nu - h));
     var vZiemi = roznica(Eph.positionAt(ziem, okno.maks + dt), Eph.positionAt(ziem, okno.maks - dt));
     return cieciwa * Math.sin(kat(vStrumienia, vZiemi) / DEG);
+  }
+
+  /* ---------- niebo z katalogu ---------- */
+  // Gwiazdy katalogu geo/sky-data.json (asteryzmy), unikalne po `ra|dec`; gwiazda z kilku asteryzmów
+  // (np. Deneb w Łabędziu i w Trójkącie Letnim) zostaje raz, z nazwą pierwszego asteryzmu.
+  function gwiazdyKatalogu(skyData) {
+    var wynik = [], byly = {};
+    var ast = (skyData && skyData.asterisms) || [];
+    for (var i = 0; i < ast.length; i++) {
+      var gw = ast[i].stars || [];
+      for (var j = 0; j < gw.length; j++) {
+        var s = gw[j], klucz = s.ra + '|' + s.dec;
+        if (byly[klucz]) continue;
+        byly[klucz] = true;
+        wynik.push({ n: s.n, ra: s.ra, dec: s.dec, m: s.m, asteryzm: ast[i].name });
+      }
+    }
+    return wynik;
+  }
+
+  // Gwiazdy nad horyzontem (alt > 0, ostro) i nie słabsze niż zasięg (m ≤ lm, nieostro) dla szerokości `lat` [°]
+  // i czasu gwiazdowego lokalnego `lstDeg` [°]; alt, az z SkyMath.raDecToHorizon (azymut od północy przez wschód),
+  // x, y, z — wektor jednostkowy układu łąki z SkyMath.horizonToLocal (+y zenit, +z północ, +x zachód).
+  // lat, lstDeg i lm muszą być liczbami skończonymi (inaczej błąd, nie puste niebo).
+  function nieboHoryzontu(gwiazdy, war) {
+    ['lat', 'lstDeg', 'lm'].forEach(function (k) {
+      wymagaj(liczba(war[k]), 'nieboHoryzontu', k, war[k], 'liczbą skończoną');
+    });
+    var wynik = [];
+    for (var i = 0; i < gwiazdy.length; i++) {
+      var s = gwiazdy[i];
+      if (!(s.m <= war.lm)) continue;
+      var h = Sky.raDecToHorizon(s.ra, s.dec, war.lat, war.lstDeg);
+      if (!(h.alt > 0)) continue;
+      var v = Sky.horizonToLocal(h.alt, h.az);
+      wynik.push({ n: s.n, m: s.m, alt: h.alt, az: h.az, x: v.x, y: v.y, z: v.z });
+    }
+    return wynik;
+  }
+
+  /* ---------- smugi meteorów ---------- */
+  var PRZEDZIAL = 60;                         // długość przedziału losowania [s sceny]
+  var ODL_MIN = 15, ODL_MAX = 70;             // odległość początku smugi od radiantu [°]
+  var DL_MIN = 8, DL_MAX = 20;                // długość smugi = (8–20°) · sin(odległość od radiantu)
+  var CZAS_MIN = 0.3, CZAS_MAX = 1.0;         // czas trwania smugi [s]
+  var MAG_MIN = -1;                           // najjaśniejsza smuga [mag]
+  var LM_DOMYSLNY = 6.5;                      // zasięg gwiazdowy, gdy wywołujący go nie poda (niebo idealne)
+
+  // Wartość spoza obsługi nie dostaje cichego zamiennika: błąd z nazwą funkcji, parametru i podaną wartością.
+  function pokaz(v) { return typeof v === 'string' ? "'" + v + "'" : String(v); }
+  function wymagaj(warunek, funkcja, nazwa, v, oczekiwane) {
+    if (!warunek) throw new Error('ZjawiskaRoje.' + funkcja + ': ' + nazwa + ' ma być ' + oczekiwane + ', jest ' + pokaz(v));
+  }
+
+  // Finalizator murmur3 (fmix32): rozprasza bity, żeby ziarna sąsiednich przedziałów nie dawały przesuniętych ciągów.
+  function mieszaj(h) {
+    h ^= h >>> 16; h = Math.imul(h, 0x85EBCA6B);
+    h ^= h >>> 13; h = Math.imul(h, 0xC2B2AE35);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+  function ziarnoPrzedzialu(ziarno, k) { return mieszaj((mieszaj(ziarno >>> 0) + Math.imul(k | 0, 0x9E3779B9)) >>> 0); }
+  // mulberry32 (ten sam wzór co generator w zjawiska/widok.js; tu własna kopia, żeby roje.js był samodzielny), [0, 1).
+  function generator(ziarno) {
+    var a = (ziarno >>> 0) || 1;
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function iloczyn(p, q) { return p.x * q.x + p.y * q.y + p.z * q.z; }
+  function wektorowy(p, q) { return { x: p.y * q.z - p.z * q.y, y: p.z * q.x - p.x * q.z, z: p.x * q.y - p.y * q.x }; }
+  function jednostkowy(p) { var d = Math.sqrt(iloczyn(p, p)); return { x: p.x / d, y: p.y / d, z: p.z / d }; }
+  // Wektor układu łąki → { alt, az } [°] (odwrotność SkyMath.horizonToLocal: x = −cos h · sin A, z = cos h · cos A).
+  function doAltAz(v) {
+    return { alt: Math.asin(Math.max(-1, Math.min(1, v.y))) * DEG, az: zawin360(Math.atan2(-v.x, v.z) * DEG) };
+  }
+  // Punkt wielkiego koła wychodzącego z `r` w jednostkowym kierunku stycznym `t`, w odległości kątowej `d` [°].
+  function naKole(r, t, d) {
+    var c = Math.cos(d / DEG), s = Math.sin(d / DEG);
+    return { x: c * r.x + s * t.x, y: c * r.y + s * t.y, z: c * r.z + s * t.z };
+  }
+  // Jasność z rozkładu ∝ r^m uciętego do [−1, lm], odwrotną dystrybuantą: F(m) = (r^m − r^−1) / (r^lm − r^−1).
+  // Wymaga lm > −1 (smugi z lm ≤ −1 zwracają [] przed losowaniem).
+  function jasnosc(r, lm, u) {
+    if (r === 1) return MAG_MIN + u * (lm - MAG_MIN);
+    var lo = Math.pow(r, MAG_MIN), hi = Math.pow(r, lm);
+    return Math.max(MAG_MIN, Math.min(lm, Math.log(lo + u * (hi - lo)) / Math.log(r)));
+  }
+
+  // Smugi roju w oknie [tOd, tDo) czasu sceny [s] przy tempie `naGodzine` [smug/h] i radiancie `radiant` = { alt, az } [°];
+  // `lm` ucina rozkład jasności: pominięty (undefined) → 6,5, podany musi być liczbą skończoną (inaczej błąd), lm ≤ −1 → []
+  // (nic nie widać). `ziarno` musi być liczbą całkowitą (inaczej błąd). Wynik [{ t, czas, a, b, mag }] rosnąco po t;
+  // a, b = { alt, az } początku i końca. Radiant pod horyzontem (alt ≤ 0) albo naGodzine ≤ 0 → [].
+  // Addytywność z konstrukcji: oś czasu sceny dzieli się na stałe przedziały [60k, 60(k+1)) s, k całkowite (także ujemne).
+  // Przedział k ma własny generator mulberry32 zasiany mieszaj(ziarno) + k · 0x9E3779B9 (po mieszaniu), który losuje
+  // proces Poissona od początku przedziału (odstępy wykładnicze o średniej 3600 / naGodzine s) i dla każdej chwili,
+  // w stałej kolejności, wszystkie parametry smugi: odległość, kąt pozycyjny, długość, czas, jasność. Chwile i smugi
+  // zależą więc tylko od ziarna, tempa i bezwzględnego czasu sceny; tOd/tDo wybierają jedynie podzbiór tej samej
+  // nieskończonej sekwencji (przy tym samym tempie), więc [0, 20) = [0, 10) + [10, 20). Proces bez pamięci, więc
+  // start od nowa na granicy przedziału nie zmienia rozkładu chwil.
+  // Geometria: początek 15–70° od radiantu (jednostajnie w odległości) w jednostajnym kącie pozycyjnym, koniec dalej po
+  // tym samym wielkim kole od radiantu. Smuga z początkiem pod horyzontem (alt ≤ 0) odpada (po losowaniu, więc pozostałe
+  // się nie przesuwają); koniec pod horyzontem jest dopuszczalny — smuga chowa się za horyzont.
+  function smugi(w, war) {
+    wymagaj(calkowita(war.ziarno), 'smugi', 'ziarno', war.ziarno, 'liczbą całkowitą');
+    wymagaj(war.lm === undefined || liczba(war.lm), 'smugi', 'lm', war.lm, 'liczbą skończoną albo pominięty');
+    var lm = war.lm === undefined ? LM_DOMYSLNY : war.lm;
+    var tOd = war.tOd, tDo = war.tDo, rad = war.radiant;
+    if (!(lm > MAG_MIN) || !(war.naGodzine > 0) || !rad || !(rad.alt > 0) || !(tDo > tOd)) return [];
+    var r = w.kalendarz.r, tempo = war.naGodzine / 3600;
+    var r0 = Sky.horizonToLocal(rad.alt, rad.az);
+    var pom = Math.abs(r0.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
+    var c = iloczyn(pom, r0);
+    var e1 = jednostkowy({ x: pom.x - c * r0.x, y: pom.y - c * r0.y, z: pom.z - c * r0.z }), e2 = wektorowy(r0, e1);
+    var wynik = [];
+    for (var k = Math.floor(tOd / PRZEDZIAL); k * PRZEDZIAL < tDo; k++) {
+      var los = generator(ziarnoPrzedzialu(war.ziarno, k));
+      var t = k * PRZEDZIAL, koniec = t + PRZEDZIAL;
+      for (;;) {
+        t -= Math.log(1 - los()) / tempo;
+        if (t >= koniec) break;
+        var d = ODL_MIN + los() * (ODL_MAX - ODL_MIN);
+        var pa = los() * 2 * Math.PI;
+        var dl = (DL_MIN + los() * (DL_MAX - DL_MIN)) * Math.sin(d / DEG);
+        var czas = CZAS_MIN + los() * (CZAS_MAX - CZAS_MIN);
+        var mag = jasnosc(r, lm, los());
+        if (t < tOd || t >= tDo) continue;
+        var kier = { x: Math.cos(pa) * e1.x + Math.sin(pa) * e2.x, y: Math.cos(pa) * e1.y + Math.sin(pa) * e2.y,
+          z: Math.cos(pa) * e1.z + Math.sin(pa) * e2.z };
+        var a = doAltAz(naKole(r0, kier, d));
+        if (!(a.alt > 0)) continue;
+        wynik.push({ t: t, czas: czas, a: a, b: doAltAz(naKole(r0, kier, d + dl)), mag: mag });
+      }
+    }
+    return wynik;
+  }
+
+  // Kilka godzin nocy na jednym kadrze: `godziny` pełnych godzin od jd0 (JD, UTC), obserwator lat/lon [°], zasięg lm.
+  // Dla każdej godziny g tempo = widziane() z wysokości radiantu (wysokoscRadiantu) w środku godziny, a smugi z okna
+  // [3600g, 3600(g+1)) s sceny (t liczone od jd0); każda smuga dostaje `radiant` { alt, az } swojej godziny.
+  // ziarno — liczba całkowita, godziny — liczba całkowita ≥ 0 (0 → pusta nakładka), lm — liczba skończona; inaczej błąd.
+  // Wynik { smugi, liczba (= smugi.length), godziny (liczba godzin, ta sama co na wejściu),
+  // poGodzinach: [{ jd (środek godziny), radiant, naGodzine, liczba }] }.
+  function nakladka(w, war) {
+    wymagaj(calkowita(war.ziarno), 'nakladka', 'ziarno', war.ziarno, 'liczbą całkowitą');
+    wymagaj(calkowita(war.godziny) && war.godziny >= 0, 'nakladka', 'godziny', war.godziny, 'liczbą całkowitą ≥ 0');
+    wymagaj(liczba(war.lm), 'nakladka', 'lm', war.lm, 'liczbą skończoną');
+    var wszystkie = [], godz = [];
+    for (var g = 0; g < war.godziny; g++) {
+      var jdG = war.jd0 + (g + 0.5) / 24;
+      var h = wysokoscRadiantu(w, jdG, war.lat, war.lon), rad = { alt: h.alt, az: h.az };
+      var tempo = widziane(w, { h: h.alt, lm: war.lm });
+      var s = smugi(w, { ziarno: war.ziarno, tOd: g * 3600, tDo: (g + 1) * 3600, naGodzine: tempo, radiant: rad, lm: war.lm });
+      for (var i = 0; i < s.length; i++) {
+        s[i].radiant = { alt: rad.alt, az: rad.az };
+        wszystkie.push(s[i]);
+      }
+      godz.push({ jd: jdG, radiant: rad, naGodzine: tempo, liczba: s.length });
+    }
+    return { smugi: wszystkie, liczba: wszystkie.length, godziny: war.godziny, poGodzinach: godz };
   }
 
   /* ---------- walidacja wpisu ---------- */
@@ -414,7 +582,8 @@
     lamSlonca: lamSlonca, chwilaLamS: chwilaLamS, oknoRoku: oknoRoku, aktywny: aktywny,
     radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane,
     elementyDoPositionAt: elementyDoPositionAt, pozycjaCiala: pozycjaCiala,
-    odlegloscOdOrbity: odlegloscOdOrbity, szerokoscStrugi: szerokoscStrugi
+    odlegloscOdOrbity: odlegloscOdOrbity, szerokoscStrugi: szerokoscStrugi,
+    gwiazdyKatalogu: gwiazdyKatalogu, nieboHoryzontu: nieboHoryzontu, smugi: smugi, nakladka: nakladka
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ZjawiskaRoje = api;
