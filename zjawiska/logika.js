@@ -139,9 +139,10 @@
     PROPORCJA: 2.39,          // format kadru (CinemaScope)
     PAS_MIN: 76,              // najwęższy pas letterboxu [px] — musi zmieścić napisy / UI
     FOV_MAX: 75,              // sufit FOV (dolly zoom nie rozciąga kadru w rybie oko)
-    NAPIS_MIN: 2.2,           // najkrótszy czas wersu [s]
+    NAPIS_MIN: 2.2,           // najkrótszy czas wersu bez nagrania [s]
     NAPIS_NA_ZNAK: 0.062,     // czas czytania na znak [s]
     NAPIS_ROZBIEG: 0.9,       // stały narzut na wers [s]
+    PAUZA_LEKTORA: 0.35,      // oddech po nagranym wersie: wers trwa tyle co nagranie plus ta pauza [s]
     ODDECH_PO_NAPISACH: 2.5,  // seans: chwila na sam obraz po ostatnim wersie [s]
     DOJAZD: 1.6,              // płynne przejście kamery między krokami tej samej sceny [s]
     CZERN: 0.5,               // połowa cięcia przez czerń [s]
@@ -380,24 +381,78 @@
     if (p && p.cisza) o.cisza = true;          // pełna cisza dźwięku na czas przejścia (celowe czernie)
     return o;
   }
-  // Wersy kroku w filmie: [{tekst, ramka, zrodlo}] — `ramka` = wers zastrzeżenia (widok styluje go jako ramkę),
-  // `zrodlo` = indeks zdania narracji (ramka: null). 'pelna' = jak kroki (narracja + ramka z punktami); 'skrot' = zdania
-  // wybrane w `film.wersy` (indeksy zdań narracji) + tekst ramki (zastrzeżenia zostają); bez wyboru skrót = pełna.
-  function wersyFilmu(k, dlugosc) {
+  // Stabilny identyfikator wersu (nazwa nagrania lektora): `<id zjawiska>/<klucz kroku albo k<nr kroku od 1>>/<nr>`.
+  // `zrodlo` = indeks zdania narracji (od 0; numer = indeks + 1) albo 'r<nr>' (wers ramki, nr od 1: najpierw zdania
+  // `ramka.tekst`, potem `ramka.punkty`). Separator `/`, bo `nazwaPliku` (scripts/lib/lektor.mjs) zamienia go na `_`.
+  // Zły argument = wyjątek, bez wartości zastępczej.
+  function idWersu(def, i, zrodlo) {
+    if (!def || typeof def.id !== 'string' || !def.id) throw new Error('idWersu: definicja bez id');
+    if (!Array.isArray(def.kroki) || !(i >= 0 && i % 1 === 0 && i < def.kroki.length)) throw new Error('idWersu: krok ' + i + ' poza def.kroki');
+    var k = def.kroki[i], czlon = k && k.klucz ? String(k.klucz) : 'k' + (i + 1), koncowka;
+    if (typeof zrodlo === 'number' && zrodlo >= 0 && zrodlo % 1 === 0) koncowka = String(zrodlo + 1);
+    else if (typeof zrodlo === 'string' && /^r[1-9]\d*$/.test(zrodlo)) koncowka = zrodlo;
+    else throw new Error('idWersu: zły zrodlo ' + JSON.stringify(zrodlo) + ' (indeks zdania od 0 albo "r<nr>")');
+    return def.id + '/' + czlon + '/' + koncowka;
+  }
+  // Wersy kroku w filmie: [{tekst, ramka, zrodlo, id?}] — `ramka` = wers zastrzeżenia (widok styluje go jako ramkę),
+  // `zrodlo` = indeks zdania narracji (ramka: null / 'ramka' przy pierwszym zdaniu), `id` = identyfikator wersu (idWersu),
+  // gdy podano `def` i indeks kroku `i` (dwuargumentowe wywołanie zwraca pola jak dawniej, bez `id`).
+  // 'pelna' = jak kroki (narracja + ramka z punktami); 'skrot' = zdania wybrane w `film.wersy` (indeksy zdań narracji)
+  // + tekst ramki (zastrzeżenia zostają; mają te same id co w wersji pełnej); bez wyboru skrót = pełna.
+  function wersyFilmu(k, dlugosc, def, i) {
     var zd = podzielNaZdania(k.narracja), wybor = dlugosc === 'skrot' && k.film && Array.isArray(k.film.wersy);
-    var idx = wybor ? k.film.wersy.filter(function (i) { return zd[i] != null; }) : zd.map(function (_, i) { return i; });
-    var out = idx.map(function (i) { return { tekst: zd[i], ramka: false, zrodlo: i }; });
+    var idx = wybor ? k.film.wersy.filter(function (j) { return zd[j] != null; }) : zd.map(function (_, j) { return j; });
+    var z = function (src) { return def ? idWersu(def, i, src) : undefined; };
+    var out = idx.map(function (j) { var w = { tekst: zd[j], ramka: false, zrodlo: j }; if (def) w.id = z(j); return w; });
     if (k.ramka) {
       var r = podzielNaZdania([k.ramka.tekst || '']);
       if (!wybor) r = r.concat(k.ramka.punkty || []);
-      r.forEach(function (z, j) { out.push({ tekst: z, ramka: true, zrodlo: j ? null : 'ramka' }); });   // kotwica 'ramka' = jej pierwsze zdanie
+      r.forEach(function (t, j) {
+        var w = { tekst: t, ramka: true, zrodlo: j ? null : 'ramka' };   // kotwica 'ramka' = jej pierwsze zdanie
+        if (def) w.id = z('r' + (j + 1));
+        out.push(w);
+      });
     }
     return out;
   }
-  // Wersy rozpisane w czasie od chwili t0 (harmonogram napisów): [{tekst, ramka, zrodlo, start, koniec}].
-  function rozpiszWersy(wersy, t0) {
-    var h = harmonogramNapisow(wersy.map(function (w) { return w.tekst; }));
-    return wersy.map(function (w, j) { return { tekst: w.tekst, ramka: w.ramka, zrodlo: w.zrodlo, start: t0 + h[j].start, koniec: t0 + h[j].koniec }; });
+  // Wszystkie wersy do nagrania: [{id, tekst, wymowa}] — każde zdanie narracji i każdy wers ramki (zdania `ramka.tekst`,
+  // potem `ramka.punkty`) wszystkich kroków, w kolejności kroków. `wymowa` = `krok.wymowa[indeks zdania]` albo
+  // `krok.wymowa['r<nr>']` (tekst dla syntezatora), a bez niej undefined.
+  function wersyDoNagran(def) {
+    var out = [];
+    def.kroki.forEach(function (k, i) {
+      var wym = k.wymowa || {};
+      podzielNaZdania(k.narracja).forEach(function (t, j) { out.push({ id: idWersu(def, i, j), tekst: t, wymowa: wym[String(j)] }); });
+      if (k.ramka) {
+        podzielNaZdania([k.ramka.tekst || '']).concat(k.ramka.punkty || []).forEach(function (t, j) {
+          out.push({ id: idWersu(def, i, 'r' + (j + 1)), tekst: t, wymowa: wym['r' + (j + 1)] });
+        });
+      }
+    });
+    return out;
+  }
+  // Znaki tekstu, których lektor nie przeczyta: wszystko poza literami łacińskimi i polskimi, cyframi, spacją (U+0020)
+  // i `,.;:?!…„”"()–—-`. Celowo bez \p{L} (λ to nie litera dla lektora). Każde wystąpienie, w kolejności.
+  var CZYTELNY_ZNAK = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9 ,.;:?!…„”"()–—-]$/;
+  function znakiBezWymowy(tekst) {
+    return Array.from(String(tekst)).filter(function (c) { return !CZYTELNY_ZNAK.test(c); });
+  }
+  // Czas nagrania wersu z mapy `czasy` ({id: s}): tylko liczba skończona > 0 jest nagraniem, inaczej 0.
+  function czasNagrania(czasy, id) {
+    var v = czasy && id != null ? czasy[id] : undefined;
+    return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
+  }
+  // Wersy rozpisane w czasie od chwili t0 (harmonogram napisów): [{tekst, ramka, zrodlo, id?, start, koniec}].
+  // Wers z nagraniem (`czasy[id] > 0`) trwa nagranie + KINO.PAUZA_LEKTORA, pozostałe jak czasCzytania; kolejne stoją jeden za drugim.
+  function rozpiszWersy(wersy, t0, czasy) {
+    var acc = 0;   // suma od 0 i dopiero + t0 — bit w bit jak dawne t0 + harmonogramNapisow
+    return wersy.map(function (w) {
+      var n = czasNagrania(czasy, w.id), dur = n ? n + KINO.PAUZA_LEKTORA : czasCzytania(w.tekst);
+      var o = { tekst: w.tekst, ramka: w.ramka, zrodlo: w.zrodlo, start: t0 + acc, koniec: t0 + (acc + dur) };
+      if (w.id != null) o.id = w.id;
+      acc += dur;
+      return o;
+    });
   }
   // Zdarzenia sceny przypięte do wersów: `k.zdarzenia = {nazwa: {wers, po?}}` (wers = indeks zdania narracji albo 'ramka', po = s
   // od początku wersu) → {nazwa: chwila} w czasie rozpisanych `wersy`; null, gdy krok nie ma zdarzeń. Wers pominięty
@@ -463,7 +518,9 @@
     return kandydaci[kandydaci.length - 1];
   }
   function osCzasuFilmu(def, opcje) {
-    var dl = (opcje && opcje.dlugosc) || 'pelna', K = def.kroki, out = [], t = 0, tony = tonyKrokow(def);
+    var dl = (opcje && opcje.dlugosc) || 'pelna', czasy = opcje && opcje.czasy != null ? opcje.czasy : null, lektor = false;
+    if (czasy !== null && (typeof czasy !== 'object' || Array.isArray(czasy) || Object.getPrototypeOf(czasy) !== Object.prototype && Object.getPrototypeOf(czasy) !== null)) throw new Error('osCzasuFilmu: czasy ma być zwykłym obiektem {id: sekundy}');
+    var K = def.kroki, out = [], t = 0, tony = tonyKrokow(def);
     var P = K.map(function (k, i) {
       var p = przejscieKroku(i ? K[i - 1] : null, k), jawny = k.przejscie && typeof k.przejscie === 'object' && k.przejscie.czas != null;
       if (CIAGLE[p.typ] && !jawny) p.czas = czasPrzejsciaCiaglego(K[i - 1], k, p.typ, p.czas);
@@ -471,7 +528,8 @@
     });
     for (var i = 0; i < K.length; i++) {
       var start = t, c = P[i].czas, ws = start + c / 2;
-      var wersy = rozpiszWersy(wersyFilmu(K[i], dl), ws);
+      var wersy = rozpiszWersy(wersyFilmu(K[i], dl, def, i), ws, czasy);
+      if (wersy.some(function (w) { return czasNagrania(czasy, w.id) > 0; })) lektor = true;
       var tekstKoniec = wersy.length ? wersy[wersy.length - 1].koniec : ws;
       var ruchStart = start - (CIAGLE[P[i].typ] ? c / 2 : 0);
       var nast = P[i + 1], lead = nast && CIAGLE[nast.typ] ? nast.czas / 2 : 0, uj = K[i].ujecie;
@@ -489,7 +547,7 @@
         ruch: { start: ruchStart, czas: ruchCzas }, drugie: drugie, ton: tony[i] });
       t = koniec;
     }
-    return { dlugosc: dl, kroki: out, calosc: t };
+    return { dlugosc: dl, kroki: out, calosc: t, lektor: lektor };
   }
   // Chwila t filmu → krok wg zawartości (i, 0-based), czas w kroku i przejście w toku ({do, f ∈ [0,1), typ}).
   function lokalizujFilm(os, t) {
@@ -633,6 +691,7 @@
     MASTER: 0.45,             // głośność całości (≤ 0,5, za kompresorem)
     WYPRZEDZENIE: 1.2,        // nowy akord wchodzi tyle s przed zmianą zawartości (dźwięk prowadzi obraz)
     WIATR_PRZED: 1.5,         // wiatr sceny wraca/gaśnie tyle s przed obrazem
+    POD_LEKTOREM: 0.5,        // podkład pod lektorem stale ciszej o 6 dB (mnożnik głośności, gdy `os.lektor`)
     CISZA: 3,                 // pełna cisza po kotwicy `zdarzenia.cisza` [s]
     PLAN: 0.15,               // planista akcentów: wyprzedzenie względem zegara filmu [s]
     WSTECZ: 0.25,             // planista: najdalej tyle s za zegarem zaczyna się okno (spóźnione akcenty grają od razu)
@@ -665,8 +724,8 @@
     });
     return tony;
   }
-  // Cele dźwięku w chwili t filmu: {glosnosc, filtr, ton, wiatr, przelot, pasmo}. Bez ściszania przy wersach (bez lektora
-  // dałoby pompowanie); ton i wiatr z chwili przesuniętej o wyprzedzenie, filtr i smuga z bieżącego przejścia.
+  // Cele dźwięku w chwili t filmu: {glosnosc, filtr, ton, wiatr, przelot, pasmo}. Głośność ×POD_LEKTOREM, gdy oś ma lektora
+  // (`os.lektor`; w ciszy zostaje 0); bez ściszania przy pojedynczych wersach (dałoby pompowanie); ton i wiatr z chwili przesuniętej o wyprzedzenie, filtr i smuga z bieżącego przejścia.
   function mikserFilmu(def, os, t) {
     var lok = lokalizujFilm(os, t), K = os.kroki;
     var ton = K[lokalizujFilm(os, t + DZWIEK.WYPRZEDZENIE).i].ton;
@@ -674,7 +733,7 @@
     var p = lok.przejscie, st = p ? stanPrzejscia(p.typ, p.f) : null, zd = K[lok.i].zdarzenia;
     var cisza = (p && K[p.do].przejscie.cisza) || (zd && zd.cisza != null && t >= zd.cisza && t < zd.cisza + DZWIEK.CISZA);
     return {
-      glosnosc: cisza ? 0 : DZWIEK.MASTER,
+      glosnosc: cisza ? 0 : DZWIEK.MASTER * (os.lektor ? DZWIEK.POD_LEKTOREM : 1),
       filtr: DZWIEK.FILTR * (1 - 0.85 * (st ? st.czern : 0)),
       ton: ton,
       wiatr: kw.dzwiek && kw.dzwiek.wiatr ? kw.dzwiek.wiatr : 0,
@@ -783,6 +842,18 @@
       var kotwica = function (nazwa, z) { var b = bladKotwicy(k, z || {}); if (b) u.push(p + nazwa + ': ' + b); };
       Object.keys(k.zdarzenia || {}).forEach(function (n) { kotwica('zdarzenie „' + n + '”', k.zdarzenia[n]); });
       if (k.drugieUjecie) kotwica('drugie ujęcie', k.drugieUjecie.od);
+      if (k.wymowa != null) {
+        if (typeof k.wymowa !== 'object' || Array.isArray(k.wymowa)) u.push(p + 'wymowa ma być obiektem {indeks zdania albo r<nr>: tekst}');
+        else {
+          var nzd = Array.isArray(k.narracja) ? podzielNaZdania(k.narracja).length : 0;
+          var nr = k.ramka ? podzielNaZdania([k.ramka.tekst || '']).concat(k.ramka.punkty || []).length : 0;
+          Object.keys(k.wymowa).forEach(function (klucz) {
+            var m = /^r([1-9]\d*)$/.exec(klucz), ok = m ? +m[1] <= nr : (/^(0|[1-9]\d*)$/.test(klucz) && +klucz < nzd);
+            if (!ok) u.push(p + 'wymowa: klucz „' + klucz + '” nie wskazuje wersu kroku (zdania 0–' + (nzd - 1) + (nr ? ', ramka r1–r' + nr : '') + ')');
+            else if (typeof k.wymowa[klucz] !== 'string' || !k.wymowa[klucz].trim()) u.push(p + 'wymowa: wartość klucza „' + klucz + '” ma być niepustym napisem');
+          });
+        }
+      }
     });
     return u;
   }
@@ -798,7 +869,7 @@
   var api = {
     parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash,
     ograniczKrok: ograniczKrok, przejscie: przejscie, akcjaKlawisza: akcjaKlawisza,
-    uzupelnijKroki: uzupelnijKroki, TYPY_PRZEJSC: TYPY_PRZEJSC, PRZEJSCIA_CIAGLE: CIAGLE, przejscieKroku: przejscieKroku, wersyFilmu: wersyFilmu,
+    uzupelnijKroki: uzupelnijKroki, TYPY_PRZEJSC: TYPY_PRZEJSC, PRZEJSCIA_CIAGLE: CIAGLE, przejscieKroku: przejscieKroku, wersyFilmu: wersyFilmu, idWersu: idWersu, wersyDoNagran: wersyDoNagran, znakiBezWymowy: znakiBezWymowy,
     rozpiszWersy: rozpiszWersy, chwileZdarzen: chwileZdarzen, ujeciaKroku: ujeciaKroku, czescNapisu: czescNapisu, DZWIEK: DZWIEK, wysokoscRozdzialu: wysokoscRozdzialu, tonWindy: tonWindy,
     tonyKrokow: tonyKrokow, mikserFilmu: mikserFilmu, zegarFilmu: zegarFilmu, oknoAkcentow: oknoAkcentow, zdarzeniaKroku: zdarzeniaKroku, przesunZdarzenia: przesunZdarzenia,
     ciaglyKat: ciaglyKat, ciaglyKierunek: ciaglyKierunek, resetCiaglosci: resetCiaglosci, obrazJednej: obrazJednej, obrazPrzejscia: obrazPrzejscia, zPrzejsciami: zPrzejsciami, rozdzialyFilmu: rozdzialyFilmu, celPrzewiniecia: celPrzewiniecia, OBROT_MAX: OBROT_MAX, OBROT_MOST: OBROT_MOST, osCzasuFilmu: osCzasuFilmu, lokalizujFilm: lokalizujFilm, stanPrzejscia: stanPrzejscia, mieszajWokol: mieszajWokol, pozaFilmu: pozaFilmu,
