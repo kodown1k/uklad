@@ -17,6 +17,8 @@
    pierwszego ujęcia „ziarenko” (ostatni kadr trybu kroków), końca jego drugiego ujęcia (makro wraca na linię wzroku
    obserwatora — ostatni kadr filmu) i całego odjazdu „wstecz”, więc gwiazdy i radiant stoją w kadrze przez most; kamera
    jedzie tyłem wzdłuż osi radiantu od ok. 450 km nad Ziemią do 10 AU, z płaszczyzną `near` z pola ujęcia `blisko`.
+   Film: trzy mosty po gwiazdach na zmianach świata (łąka → atmosfera, atmosfera → orbity, orbity → łąka), poza nimi
+   dojazdy; `film.wersy` każdego kroku to PROPOZYCJA skrótu do akceptacji właściciela (zawiera każdy wers z kotwicą).
 
    Plik dual-export: w node zwraca samą definicję (dane kroków; THREE i DOM tylko w `zestawy`/`zbuduj`); w przeglądarce
    rejestruje się w `Zjawiska`. Hak `?smoke&zjawisko=ursydy&krok=N` pokazuje deterministyczny kadr w chwili `tPogl`. */
@@ -53,6 +55,15 @@
   var OKNO_CZEKANIA = 3 * 3600; // ile nocy [s] przeszukać, czekając na pierwszą widoczną smugę
   var KAMERA = [0, 1.0, -4.2], CZLOWIEK = [1.6, 0, 0];   // statyw za plecami człowieka, niżej niż jego głowa
   var PATRZY = 0;               // azymut kadru łąki [°, SkyMath]: północ, w stronę radiantu nad lasem
+  // Człowiek na łące = prymityw `czlowiek` z zjawiska/rysunek.js postawiony w CZLOWIEK: stoi na y = 0, czubek głowy na
+  // 1,66 + 0,12 m, najdalej od osi sięgają barki (0,21 · 1,15 m). Strefa kroków łąki (kontrakt kina: kamera poza nią, także
+  // w przejściach filmu, które obchodzą ją po łuku) = kula opisana na walcu wokół jego osi; test mierzy prymityw.
+  var WZROST = 1.66 + 0.12, OD_OSI = 0.21 * 1.15;
+  var STREFA_CZLOWIEKA = [CZLOWIEK[0], CZLOWIEK[1] + WZROST / 2, CZLOWIEK[2], Math.hypot(OD_OSI, WZROST / 2)];
+  // Cel ujęć łąki leży na linii wzroku BLISKO kamery: widok kołysze kamerę oddechem o sile 0,0035 · |kamera − cel| na oś
+  // (zjawiska/widok.js, ustawKamere), a łąka ma stać jak na statywie. Kierunek patrzenia i kadr zależą tylko od kierunku
+  // do celu, więc odległość go nie zmienia; etykiety i plakietki na niebie mają własne kotwice (bez zmian).
+  var CEL_LAKI = 10;
   function roj() { return Roje.roj(ROJ); }
   var RADIANT = Roje.wysokoscRadiantu(roj(), CHWILA.jd, CHWILA.lat, CHWILA.lon);
   // Księżyc i Słońce nad łąką w chwili sceny (tarcza Księżyca, jej faza i jasny brzeg; światło i cień łąki)
@@ -550,12 +561,13 @@
   // kamera nad najwyższą trawą (źdźbła do 0,8 m, zjawiska/rysunek.js, trawa), głowa i barki człowieka u dołu kadru
   var K_ODL = 1.0, K_WYS = 0.85, K_FOV = 60, K_KOMP = [-0.2, 0.34];
   var K_KONIEC = (function () { var w = nakierunek({ alt: 0, az: KS_SCENY.az + 180 }); return [CZLOWIEK[0] + w[0] * K_ODL, K_WYS, CZLOWIEK[2] + w[2] * K_ODL]; })();
-  // tor obchodzi człowieka od wschodu (najbliżej ok. 0,94 m od jego osi), kamera cały czas nad trawą
-  var K_TOR = [KAMERA.slice(), [0.4, 0.95, -0.3], K_KONIEC], K_CEL = [];
+  // tor obchodzi człowieka od wschodu (−x) po łuku, kamera cały czas nad trawą, nad strefą człowieka
+  // co najmniej 7,5 cm, czyli ≥ √3 · siła oddechu kamery (0,0035 · CEL_LAKI na oś) w każdej klatce
+  var K_TOR = [KAMERA.slice(), [0.3, 0.95, 0.2], K_KONIEC], K_CEL = [];
   for (var ik = 0; ik < K_PUNKTY; ik++) {
     var fk = ik / (K_PUNKTY - 1), dk = slerp3(slerp3(K_RAD, K_LUK, fk), slerp3(K_LUK, K_KS, fk), fk);
-    // cel 226 jednostek przed kamerą (jej położenie w tej chwili przybliżone odcinkiem; różnica kierunku < 0,3°)
-    K_CEL.push(v3(L.mieszaj3(K_TOR[0], K_TOR[2], fk), jedn(dk), R_TARCZY));
+    // cel CEL_LAKI przed kamerą w węźle toru (to samo u ujęcia), w kierunku dk
+    K_CEL.push(v3(L.katmull(K_TOR, fk), jedn(dk), CEL_LAKI));
   }
   // kotwica planszy w kadrze końcowym (NDC kadru 2.39:1: prawo od tarczy, poniżej jej wysokości)
   var K_PLANSZA = (function () {
@@ -611,7 +623,7 @@
   var R10 = 'Łąka pod Warszawą · Ile naprawdę';
   var R11 = 'Łąka pod Warszawą · Księżyc';
   var R12 = 'Łąka pod Warszawą · Jak spojrzeć samemu';
-  var NA_POLNOC = [wPrzod(21, PATRZY, 100), wPrzod(24, PATRZY, 100)];
+  var NA_POLNOC = [wPrzod(21, PATRZY, CEL_LAKI), wPrzod(24, PATRZY, CEL_LAKI)];
   var LAKA = ['lakaNoc', 'niebo', 'smugi'];
 
   var kroki = [
@@ -625,8 +637,9 @@
       ],
       podpis: 'Łąka pod Warszawą w noc maksimum, gwiazdy z katalogu na swoich miejscach. Kadr poglądowy: czekanie przyspieszone, smuga leci w prawdziwym tempie.',
       przypisy: [5],
-      scena: 'laka', strefa: null,
+      scena: 'laka', strefa: STREFA_CZLOWIEKA,
       ujecie: statyw('tilt: statyw na łące, kadr bardzo wolno unosi się nad las', NA_POLNOC[0], NA_POLNOC[1], 49),
+      film: { wersy: [1, 4, 5] },
       zestawy: LAKA,
       zdarzenia: { smuga: { wers: 5, po: 0.4 } },                 // smuga pod „I nagle … cienką kreskę światła”
       dzwiek: { wiatr: 1 },
@@ -643,10 +656,12 @@
       ],
       podpis: 'Nakładka kilku godzin nocy jak na zdjęciu składanym: każda smuga zostaje słabym śladem, przedłużone wstecz zbiegają się w radiancie. Kadr poglądowy, czekanie przyspieszone; smugi lecą w prawdziwym tempie.',
       przypisy: [1, 9],
-      scena: 'laka', strefa: null,
+      scena: 'laka', strefa: STREFA_CZLOWIEKA,
+      przejscie: 'dojazd',
       ujecie: { ruch: 'tilt: z nakładki kadr unosi się w radiant', tor: [KAMERA.slice(), KAMERA.slice()],
-        cel: [NA_POLNOC[1], L.mieszaj3(NA_POLNOC[1], wPrzod(RADIANT.alt, RADIANT.az, 100), 0.12), wPrzod(RADIANT.alt, RADIANT.az, 100)], fov: [49, 55], czas: 24, komp: [0, 0] },
+        cel: [NA_POLNOC[1], L.mieszaj3(NA_POLNOC[1], wPrzod(RADIANT.alt, RADIANT.az, CEL_LAKI), 0.12), wPrzod(RADIANT.alt, RADIANT.az, CEL_LAKI)], fov: [49, 55], czas: 24, komp: [0, 0] },
       zestawy: LAKA,
+      film: { wersy: [0, 2, 3] },
       zdarzenia: { nakladka: { wers: 0, po: 0.5 }, wstecz: { wers: 2, po: 1.0 } },   // zbieranie od „Gdybyś miał cierpliwość aparatu”, przedłużenia od „przedłuż je wstecz”
       dzwiek: { wiatr: 1 },
       ustaw: ustawPelnie,
@@ -667,6 +682,7 @@
       ujecie: { ruch: 'arc: z boku przekroju kamera schodzi pod tory i obraca się w ich oś, w radiant',
         tor: [BOK, v3(BOK, Pk, -8), suma(OKO, 1, Hk, -10, GORA, 8, Pk, 45), OKO],
         cel: [BOK_SRODEK, BOK_SRODEK, v3(OKO, Rk, 30), W_RADIANT], fov: [BOK_FOV, 55], czas: 24, komp: [0, 0], tlo: [0.5, 1] },
+      film: { wersy: [0, 4, 6] },
       zestawy: ['gwiazdy', 'atmosfera'],
       ustaw: function (c, z) { z.atmosfera.ustaw({}); },
       zbuduj: zbudujPrzekroj
@@ -683,6 +699,7 @@
       podpis: 'Tory z przekroju w skali pionowej, smuga leci w prawdziwym tempie. W seansie dochodzi schemat: okruch obok ziarenka piasku i świecące wokół niego powietrze, rozmiary poglądowe.',
       przypisy: [1, 9, 13],
       scena: 'atmosfera', strefa: null,
+      przejscie: 'dojazd',
       // kadr od początku obejmuje radiant (niżej z lewej) i tor smugi (wyżej z prawej): smuga zawsze w kadrze, w filmie i w krokach
       ujecie: { ruch: 'zoom: spod torów kadr wolno zacieśnia się na torze, po którym przeleci smuga (kamera cofa się wzdłuż osi torów)', tor: [OKO, Z_OKO],
         cel: Z_CEL, fov: [55, Z_FOV], czas: 14, komp: Z_KOMP },
@@ -694,6 +711,7 @@
         cel: [Z_CEL, Z_CEL, v3(MAKRO.srodek, Rk, 0.35), Z_CEL],
         fov: [30, Z_FOV], czas: 24, komp: [[0, 0], Z_KOMP] },
       zestawy: ['gwiazdy', 'atmosfera'],
+      film: { wersy: [1, 3, 4] },                                  // kotwice: smuga (1), drugie ujęcie (3), żar (4)
       zdarzenia: { smuga: { wers: 1, po: 0.8 }, zar: { wers: 4, po: 1.0 } },   // smuga pod „wpada w powietrze z prędkością”, żar pod „Widzisz powietrze”
       ustaw: function (c, z) { z.atmosfera.ustaw({}); },
       zbuduj: zbudujZiarenko
@@ -711,6 +729,7 @@
       przejscie: 'most',                                          // te same gwiazdy w tym samym miejscu kadru: szew na radiancie
       ujecie: { ruch: 'dolly-out: tyłem wzdłuż osi radiantu, od Ziemi tuż pod kamerą do dziesięciu odległości Ziemi od Słońca',
         tor: W_TOR, cel: W_CEL, fov: Z_FOV, komp: Z_KOMP, czas: W_CZAS, blisko: [5e-6, BLISKO_SILNIKA] },
+      film: { wersy: [1, 2, 5] },
       zestawy: ORBITY,
       ustaw: function (c, z) { z.orbity.ustaw({ orbity: 0, znaczniki: 0 }); },
       zbuduj: zbudujWstecz
@@ -726,8 +745,10 @@
       podpis: 'Odległości w skali: pętla komety i droga Ziemi z elementów orbit, kometa w położeniu z grudnia. Słońce, Ziemia i kometa jako znaczniki, bo w tej skali byłyby niewidoczne.',
       przypisy: [4, 5],
       scena: 'orbity', strefa: GEO.slonce.concat([1]),
+      przejscie: 'dojazd',
       ujecie: { ruch: 'arc: łuk wokół pętli od widoku z ukosa do widoku wzdłuż linii węzłów — pętla staje na sztorc',
         tor: O_LUK.map(function (a) { return v3(O_SRODEK, kierunekLuku(a), -O_ODL); }), cel: O_SRODEK, fov: 40, czas: 22, komp: [0, 0] },
+      film: { wersy: [0, 2, 3] },
       zestawy: ORBITY,
       ustaw: function (c, z) { z.orbity.ustaw({}); },
       zbuduj: zbudujOrbite
@@ -742,8 +763,10 @@
       podpis: 'Odległości w skali, ciała powiększone. Orbita Księżyca w skali, odcinek do najbliższego punktu pętli komety policzony z jej elementów.',
       przypisy: [5],
       scena: 'orbity', strefa: [0, 0, 0, RZ * POW_ZIEMI * 3],
+      przejscie: 'dojazd',
       ujecie: { ruch: 'arc: łuk wokół przerwy między drogami — z każdej strony to dwie osobne linie',
         tor: [-24, 0, 24].map(function (a, i) { return v3(T_SRODEK, obrocWokol(T_WIDOK, T_EN, a), -[2.7, 2.5, 2.3][i]); }), cel: T_SRODEK, fov: 32, czas: 22, komp: [0, 0] },
+      film: { wersy: [3, 5, 6] },
       zestawy: ORBITY,
       ustaw: function (c, z) { z.orbity.ustaw({ odcinek: 0 }); },
       zbuduj: zbudujTuzObok
@@ -760,11 +783,13 @@
       podpis: 'Schemat: pasma pyłu między pętlą komety a strugą i ich zsuwanie, przyspieszone; orbity Jowisza i komety oraz rytm pyłu z pracy o śladach pyłu komety.',
       przypisy: [7],
       scena: 'orbity', strefa: GEO.slonce.concat([1]),
+      przejscie: 'dojazd',
       ujecie: { ruch: 'dolly-in: od Jowisza i całej pętli do przerwy przy Ziemi, gdzie pasmo pyłu schodzi z pętli komety na drogę Ziemi',
         tor: [v3(O_SRODEK, kierunekLuku(82), -200), v3(T_SRODEK, obrocWokol(T_WIDOK, T_EN, -30), -45), v3(T_SRODEK, T_WIDOK, -3.0)],
         cel: [O_SRODEK, L.mieszaj3(O_SRODEK, T_SRODEK, 0.85), T_SRODEK],
         fov: [40, 36], czas: 24, komp: [0, 0] },
       zestawy: ORBITY,
+      film: { wersy: [0, 4, 5] },
       zdarzenia: { pyl: { wers: 0, po: 0.5 }, zsuw: { wers: 4, po: 0.5 } },   // pasma od „zostawia za sobą pył”, zsuwanie od „Jego pętla powoli się zsuwa”
       ustaw: function (c, z) { z.orbity.ustaw({ planeta: 1, slady: { odkryte: 0, zsuw: 0, zsuwKrycie: 0 } }); },
       zbuduj: zbudujStulecia
@@ -779,9 +804,11 @@
       podpis: 'Szerokość strugi w skali, gęstość umowna: cząstek ubywa od osi, gęstsze pasmo opisane latami wybuchów. Ziemia powiększona, jej droga przez strugę w dniach aktywności roju.',
       przypisy: [1, 6],
       scena: 'orbity', strefa: [0, 0, 0, GEO.strugaPromien],
+      przejscie: 'dojazd',
       ujecie: { ruch: 'arc: wolny łuk z boku strugi, Ziemia przejeżdża przez nią w poprzek kadru',
         tor: [-12, 0, 12].map(function (a, i) { return v3(S_SRODEK, obrocWokol(S_WIDOK, T_TZ, a), -[3.7, 3.45, 3.25][i]); }), cel: S_SRODEK, fov: 36, czas: 22, komp: [0, 0] },
       zestawy: ORBITY,
+      film: { wersy: [0, 1, 2] },
       zdarzenia: { jazda: { wers: 2, po: 0 } },                    // Ziemia rusza pod „Ziemia wjeżdża w strugę 17 grudnia”
       ustaw: function (c, z) { z.orbity.ustaw({ struga: 1, strumien: 0.5, orbity: 0.6, cialoOrbita: 0, powiekszenie: POW_ZIEMI, jd: GEO.okno.od }); },
       zbuduj: zbudujStruge
@@ -795,9 +822,11 @@
       ],
       podpis: 'Ta sama łąka pod trzema niebami: ciemnym, przy pełni i w noc wybuchu; smugi na godzinę policzone wzorem na widoczne meteory. Kadr poglądowy: czekanie przyspieszone tak samo pod każdym niebem.',
       przypisy: [1, 3, 10],
-      scena: 'laka', strefa: null,
-      ujecie: statyw('pan: statyw, kadr przesuwa się wolno wzdłuż lasu', wPrzod(21, 356, 100), wPrzod(22, 4, 100), 49),
+      scena: 'laka', strefa: STREFA_CZLOWIEKA,
+      przejscie: 'most',                                          // z nieba orbit (całe, w nieskończoności) na to samo niebo łąki
+      ujecie: statyw('pan: statyw, kadr przesuwa się wolno wzdłuż lasu', wPrzod(21, 356, CEL_LAKI), wPrzod(22, 4, CEL_LAKI), 49),
       zestawy: LAKA,
+      film: { wersy: [2, 3, 5] },                                  // kotwice trzech nieb
       zdarzenia: { ciemne: { wers: 2, po: 0.3 }, pelnia: { wers: 3, po: 0.3 }, wybuch: { wers: 5, po: 0.3 } },
       dzwiek: { wiatr: 1 },
       ustaw: ustawPelnie,
@@ -811,9 +840,11 @@
       ],
       podpis: 'Ta sama łąka: kadr obraca się od radiantu do Księżyca, a człowiek staje pod światło. Tarcza Księżyca powiększona, nie w skali, jej położenie i faza z obliczeń. Plansza liczy najbliższe maksimum i Księżyc nad Warszawą z zegara urządzenia; liczba smug przy Księżycu to szacunek.',
       przypisy: [1, 5],
-      scena: 'laka', strefa: null,
+      scena: 'laka', strefa: STREFA_CZLOWIEKA,
+      przejscie: 'dojazd',
       ujecie: { ruch: 'tilt: kadr obraca się od radiantu łukiem przez środek nieba do Księżyca, kamera schodzi nisko przed człowieka',
         tor: K_TOR, cel: K_CEL, fov: [49, K_FOV], czas: 12, komp: [[0, 0], K_KOMP] },
+      film: { wersy: [0, 2, 5] },
       zestawy: LAKA,
       dzwiek: { wiatr: 1 },
       ustaw: ustawPelnie,
@@ -830,9 +861,12 @@
       ],
       podpis: 'Ta sama łąka i ten sam kadr na północ co na początku. Kadr poglądowy: czekanie przyspieszone, smuga leci w prawdziwym tempie.',
       przypisy: [1, 2],
-      scena: 'laka', strefa: null,
+      scena: 'laka', strefa: STREFA_CZLOWIEKA,
+      // dojazd z kadru przed człowiekiem na statyw za jego plecami: kamera obchodzi strefę człowieka po łuku (mieszajWokol)
+      przejscie: 'dojazd',
       ujecie: statyw('tilt: ten sam statyw, kadr znów wolno unosi się nad las', NA_POLNOC[0], NA_POLNOC[1], 49),
       zestawy: LAKA,
+      film: { wersy: [3, 5, 6] },
       zdarzenia: { smuga: { wers: 6, po: 5.5 } },                 // smuga pod „doręczane po jednym”
       dzwiek: { wiatr: 1 },
       ustaw: ustawPelnie,
@@ -884,7 +918,8 @@
     smugaZiarenka: smugaZiarenka,
     miejsce: MIEJSCE,
     planszaWTymRoku: planszaWTymRoku,
-    kadrKsiezyca: KADR_KSIEZYCA
+    kadrKsiezyca: KADR_KSIEZYCA,
+    czlowiek: { pozycja: CZLOWIEK.slice(), strefa: STREFA_CZLOWIEKA.slice() }
   };
 
   if (wNode) module.exports = definicja;
