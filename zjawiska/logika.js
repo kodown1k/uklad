@@ -208,6 +208,21 @@
     } else fov = _para(uj.fov, u, 1);
     return { poz: poz, cel: cel, fov: fov, komp: _para(uj.komp, u, 2), przechyl: _para(uj.przechyl, u, 1) };
   }
+  // Płaszczyzna `near` kamery w postępie u ∈ [0,1] ujęcia: pole `blisko` (liczba > 0 albo para [start, koniec] > 0,
+  // interpolowana GEOMETRYCZNIE — odjazd w logarytmie odległości) albo null, gdy ujęcie go nie ma (silnik zostaje przy
+  // swoim near). Zła wartość = błąd, nie ciche near domyślne.
+  function _dodatnia(v) { return typeof v === 'number' && isFinite(v) && v > 0; }
+  function bliskoUjecia(uj, u) {
+    var b = uj && uj.blisko;
+    if (b == null) return null;
+    var para = Array.isArray(b);
+    if (!(para ? b.length === 2 && _dodatnia(b[0]) && _dodatnia(b[1]) : _dodatnia(b))) {
+      throw new Error('ZjawiskaLogika.bliskoUjecia: blisko ma być liczbą > 0 albo parą [start, koniec] liczb > 0, jest ' + JSON.stringify(b));
+    }
+    if (!para) return b;
+    u = u < 0 ? 0 : (u > 1 ? 1 : u);
+    return u === 0 ? b[0] : (u === 1 ? b[1] : b[0] * Math.pow(b[1] / b[0], u));
+  }
   function postepUjecia(t, czas) {            // łagodny start i koniec ruchu (sinus), monotoniczny
     if (!(czas > 0)) return 1;
     var k = t / czas;
@@ -750,6 +765,8 @@
       var fv = [].concat(uj.fov);
       if (!fv.length || fv.length > 2 || !fv.every(function (f) { return typeof f === 'number' && f >= 5 && f <= KINO.FOV_MAX; })) u.push(p + 'zły FOV ujęcia');
       if (!(uj.czas > 0)) u.push(p + 'zły czas ujęcia');
+      if (uj.blisko != null) { try { bliskoUjecia(uj, 0); } catch (e) { u.push(p + 'złe blisko ujęcia (liczba > 0 albo para liczb > 0)'); } }
+      if (k.drugieUjecie && k.drugieUjecie.blisko != null) u.push(p + 'drugie ujęcie: pole blisko silnik czyta tylko z pierwszego ujęcia (`ujecie.blisko`)');
       if (k.przejscie != null) {
         var tp = typeof k.przejscie === 'object' ? k.przejscie.typ : k.przejscie;
         if (TYPY_PRZEJSC.indexOf(tp) < 0) u.push(p + 'przejście „' + tp + '” spoza zbioru (' + TYPY_PRZEJSC.join(', ') + ')');
@@ -782,7 +799,7 @@
     RYC5: RYC5, ulamekObrotu: ulamekObrotu, dlugosciSlupkow: dlugosciSlupkow, ileRazy: ileRazy,
     liczZdania: liczZdania, sprawdzZjawisko: sprawdzZjawisko,
     KINO: KINO, kadrKinowy: kadrKinowy, fovDlaProporcji: fovDlaProporcji, katmull: katmull, fovDollyZoom: fovDollyZoom,
-    stanUjecia: stanUjecia, postepUjecia: postepUjecia, oddech: oddech, czyCiecie: czyCiecie,
+    stanUjecia: stanUjecia, postepUjecia: postepUjecia, bliskoUjecia: bliskoUjecia, oddech: oddech, czyCiecie: czyCiecie,
     podzielNaZdania: podzielNaZdania, czasCzytania: czasCzytania, harmonogramNapisow: harmonogramNapisow,
     indeksNapisu: indeksNapisu, czasKroku: czasKroku, czestotliwoscDronu: czestotliwoscDronu, rozsunEtykiety: rozsunEtykiety, widoczneZjawiska: widoczneZjawiska
   };

@@ -11,6 +11,7 @@
    - elementyDoPositionAt / pozycjaCiala: elementy z epoką → kształt Ephemeris.positionAt; położenie ciała macierzystego,
    - odlegloscOdOrbity / szerokoscStrugi: odległość Ziemi od krzywej orbity; szerokość strugi z okna aktywności,
    - gwiazdyKatalogu / nieboHoryzontu: gwiazdy z geo/sky-data.json i ich położenie nad horyzontem obserwatora,
+   - eklDoLokalnego: macierz obrotu ekliptyka J2000 → układ łąki (sceny orbit stoją pod tym samym niebem co łąka),
    - smugi / nakladka: deterministyczny generator smug od radiantu; kilka godzin nocy na jednym kadrze.
    Kąty w stopniach, czas jako dzień juliański (JD, UTC). */
 (function (root) {
@@ -54,7 +55,14 @@
           zrodlo: { url: 'https://api.semanticscholar.org/graph/v1/paper/DOI:10.1006/icar.2002.6855?fields=title,abstract,year,venue', sila: 'P',
             opis: 'Jenniskens, Lyytinen i in. 2002, Icarus 159, 197–209 (DOI 10.1006/icar.2002.6855), abstrakt: szczyt 22.12.2000 o 8:06 UT, ZHR ok. 90.' } },
         { rok: 2014, zhr: 50, uwaga: 'powyżej 50', zrodlo: URSYDY_PRZEGLAD }
-      ] }
+      ],
+      // rytmy planety `planeta` (id z Ephemeris.REAL_PLANETS; rezonanse ruchu średniego — na `planeta` jej obiegów
+      // `cialo` obiegów pyłu / ciała), zsuwanie peryhelium pyłu [stulecia], opóźnienie pyłu za kometą [lata], ślady pyłu
+      // z lat powrotu i wybuchy, które dały
+      rezonans: { planeta: 'jupiter', pyl: { planeta: 14, cialo: 12 }, cialo: { planeta: 15, cialo: 13 }, stulecia: 6, opoznienieLat: 6,   // Ź 4
+        slady: [{ rok: 1392, wybuch: 1945 }, { rok: 1378, wybuch: 1986 }],
+        zrodlo: { url: 'https://api.semanticscholar.org/graph/v1/paper/DOI:10.1006/icar.2002.6855?fields=title,abstract,year,venue', sila: 'P',
+          opis: 'Jenniskens, Lyytinen i in. 2002, Icarus 159, 197–209 (DOI 10.1006/icar.2002.6855), abstrakt: „meteoroids tend to be trapped in the 12:14 mean motion resonance with Jupiter, while the comet librates … around the 13:15 resonance. It takes 6 centuries … the meteoroids and comet separate in mean anomaly by 6 years”; ślady pyłu z 1392 (grudzień 1945) i 1378 (grudzień 1986).' } } }
   ];
 
   // Wysokości w atmosferze (przekrój w skali pionowej): wspólne dla każdego roju, nie należą do wpisu. Źródła w tym samym
@@ -335,7 +343,8 @@
   // Gwiazdy nad horyzontem (alt > 0, ostro) i nie słabsze niż zasięg (m ≤ lm, nieostro) dla szerokości `lat` [°]
   // i czasu gwiazdowego lokalnego `lstDeg` [°]; alt, az z SkyMath.raDecToHorizon (azymut od północy przez wschód),
   // x, y, z — wektor jednostkowy układu łąki z SkyMath.horizonToLocal (+y zenit, +z północ, +x zachód).
-  // lat, lstDeg i lm muszą być liczbami skończonymi (inaczej błąd, nie puste niebo).
+  // lat, lstDeg i lm muszą być liczbami skończonymi (inaczej błąd, nie puste niebo). `podHoryzontem: true` = całe niebo
+  // (także gwiazdy pod horyzontem — scena orbit patrzy w każdą stronę, tym samym obrotem co łąka).
   function nieboHoryzontu(gwiazdy, war) {
     ['lat', 'lstDeg', 'lm'].forEach(function (k) {
       wymagaj(liczba(war[k]), 'nieboHoryzontu', k, war[k], 'liczbą skończoną');
@@ -345,11 +354,28 @@
       var s = gwiazdy[i];
       if (!(s.m <= war.lm)) continue;
       var h = Sky.raDecToHorizon(s.ra, s.dec, war.lat, war.lstDeg);
-      if (!(h.alt > 0)) continue;
+      if (!(h.alt > 0) && war.podHoryzontem !== true) continue;
       var v = Sky.horizonToLocal(h.alt, h.az);
       wynik.push({ n: s.n, m: s.m, alt: h.alt, az: h.az, x: v.x, y: v.y, z: v.z });
     }
     return wynik;
+  }
+
+  // Macierz 3×3 (wierszami, 9 liczb) z ekliptyki J2000 (x ku punktowi Barana, z ku biegunowi ekliptyki) do układu łąki
+  // (SkyMath.horizonToLocal: +x zachód, +y zenit, +z północ) dla szerokości latDeg i czasu gwiazdowego lokalnego lstDeg [°]:
+  // ekliptyka → równik (obrót o +ε wokół x, ε = SkyMath.EPS) → układ kąta godzinnego (obrót o LST wokół osi świata) → horyzont.
+  // Ta sama droga co SkyMath.raDecToHorizon, więc obiekt z ekliptyki stoi w kadrze tam, gdzie jego gwiazdy na łące.
+  function eklDoLokalnego(latDeg, lstDeg) {
+    wymagaj(liczba(latDeg), 'eklDoLokalnego', 'latDeg', latDeg, 'liczbą skończoną');
+    wymagaj(liczba(lstDeg), 'eklDoLokalnego', 'lstDeg', lstDeg, 'liczbą skończoną');
+    var e = Sky.EPS, ce = Math.cos(e), se = Math.sin(e), cl = Math.cos(lstDeg / DEG), sl = Math.sin(lstDeg / DEG);
+    var cp = Math.cos(latDeg / DEG), sp = Math.sin(latDeg / DEG);
+    var C = [[1, 0, 0], [0, ce, -se], [0, se, ce]];                 // ekliptyka → równik
+    var B = [[cl, sl, 0], [-sl, cl, 0], [0, 0, 1]];                 // równik → (ku południkowi, ku wschodowi, biegun)
+    var A = [[0, -1, 0], [cp, 0, sp], [-sp, 0, cp]];                // → (zachód, zenit, północ)
+    function razy(X, Y) { return X.map(function (r) { return [0, 1, 2].map(function (j) { return r[0] * Y[0][j] + r[1] * Y[1][j] + r[2] * Y[2][j]; }); }); }
+    var M = razy(A, razy(B, C));
+    return [M[0][0], M[0][1], M[0][2], M[1][0], M[1][1], M[1][2], M[2][0], M[2][1], M[2][2]];
   }
 
   /* ---------- smugi meteorów ---------- */
@@ -513,6 +539,10 @@
     M: { wym: true, ok: liczba, opis: 'kąt [°]' },
     epoka: { wym: true, ok: dodatnia, opis: 'dzień juliański' }
   };
+  var RYTM = {                                // rezonans ruchu średniego z planetą: na `planeta` jej obiegów `cialo` obiegów
+    planeta: { wym: true, ok: function (v) { return calkowita(v) && v > 0; }, opis: 'liczba całkowita > 0' },
+    cialo: { wym: true, ok: function (v) { return calkowita(v) && v > 0; }, opis: 'liczba całkowita > 0' }
+  };
   var SCHEMAT = {
     id: { wym: true, ok: function (v) { return typeof v === 'string' && ID_RE.test(v); }, opis: 'id z [a-z0-9-]' },
     nazwa: { wym: true, ok: napis, opis: 'niepusty napis' },
@@ -554,6 +584,18 @@
       rok: { wym: true, ok: calkowita, opis: 'rok (liczba całkowita)' },
       zhr: { wym: true, ok: nieujemna, opis: 'liczba ≥ 0' },
       uwaga: { wym: false, ok: napis, opis: 'niepusty napis' },
+      zrodlo: zrodlo()
+    } },
+    // grupa nieobowiązkowa: rój bez znanych rezonansów jej nie ma (sceny pokazują wtedy tylko orbity i strugę)
+    rezonans: { wym: false, pod: {
+      planeta: { wym: true, ok: function (v) { return napis(v) && Eph.REAL_PLANETS.some(function (p) { return p.id === v; }); }, opis: 'id planety z Ephemeris.REAL_PLANETS' },
+      pyl: { wym: true, pod: RYTM }, cialo: { wym: true, pod: RYTM },
+      stulecia: { wym: true, ok: dodatnia, opis: 'liczba > 0 [stulecia]' },
+      opoznienieLat: { wym: true, ok: dodatnia, opis: 'liczba > 0 [lata]' },
+      slady: { wym: true, niepusta: true, el: {
+        rok: { wym: true, ok: calkowita, opis: 'rok powrotu (liczba całkowita)' },
+        wybuch: { wym: true, ok: calkowita, opis: 'rok wybuchu (liczba całkowita)' }
+      } },
       zrodlo: zrodlo()
     } }
   };
@@ -603,7 +645,7 @@
     radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane,
     elementyDoPositionAt: elementyDoPositionAt, pozycjaCiala: pozycjaCiala,
     odlegloscOdOrbity: odlegloscOdOrbity, szerokoscStrugi: szerokoscStrugi,
-    gwiazdyKatalogu: gwiazdyKatalogu, nieboHoryzontu: nieboHoryzontu, smugi: smugi, nakladka: nakladka
+    gwiazdyKatalogu: gwiazdyKatalogu, nieboHoryzontu: nieboHoryzontu, eklDoLokalnego: eklDoLokalnego, smugi: smugi, nakladka: nakladka
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ZjawiskaRoje = api;

@@ -11,6 +11,12 @@
    Przekrój atmosfery (kroki „atmosfera” i „ziarenko”): wysokości z ZjawiskaRoje.ATMOSFERA w jednej skali pionowej,
    tory równoległe do radiantu tej chwili; to samo niebo (zestaw `gwiazdy`, w nieskończoności) w moście z łąki,
    z boku przekroju i spod torów, gdzie tory zbiegają się w radiancie.
+   Orbity (kroki „wstecz” … „struga”): scena `orbity` w skali 1 AU = 10 jednostek, początek układu w środku Ziemi,
+   ekliptyka obrócona do nieba łąki (ZjawiskaRoje.eklDoLokalnego) — to samo niebo (zestaw `nieboOrbit`, całe, w
+   nieskończoności). Szew na radiancie, w obu trybach: kierunek, FOV i kompozycja Z_FOV / Z_KOMP są wspólne dla końca
+   pierwszego ujęcia „ziarenko” (ostatni kadr trybu kroków), końca jego drugiego ujęcia (makro wraca na linię wzroku
+   obserwatora — ostatni kadr filmu) i całego odjazdu „wstecz”, więc gwiazdy i radiant stoją w kadrze przez most; kamera
+   jedzie tyłem wzdłuż osi radiantu od ok. 450 km nad Ziemią do 10 AU, z płaszczyzną `near` z pola ujęcia `blisko`.
 
    Plik dual-export: w node zwraca samą definicję (dane kroków; THREE i DOM tylko w `zestawy`/`zbuduj`); w przeglądarce
    rejestruje się w `Zjawiska`. Hak `?smoke&zjawisko=ursydy&krok=N` pokazuje deterministyczny kadr w chwili `tPogl`. */
@@ -95,6 +101,18 @@
   function gladko(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
   var WAR_NAKLADKI = { ziarno: ZIARNA.nakladka, godziny: NAKLADKA.godziny, jd0: NAKLADKA.jd0, lat: CHWILA.lat, lon: CHWILA.lon, lm: LM.przyKsiezycu };
 
+  // Orbity: przeliczniki z briefu („Math.round(au · 149.6) mln km”, „au · 149597870.7 / 384400 odległości Księżyca”)
+  var MLN_KM_NA_AU = 149.6, KM_NA_AU = 149597870.7, KM_KSIEZYCA = 384400;
+  var ROK_SLADU = 1945;          // artykuł {#stulecia}: „W grudniu 1945 roku w Ziemię trafił pył, który kometa zostawiła w roku 1392”
+  // Lata gęstszego pasma w kadrze strugi — wybór redakcyjny (wybuchy z artykułu {#struga}); każdy rok musi stać we
+  // `wybuchy` wpisu roju, czyli w danych ze źródłem (inaczej błąd)
+  var LATA_PASMA = [1945, 1986, 2000];
+  // polskie nazwy planet rezonansu (id z Ephemeris.REAL_PLANETS w `rezonans.planeta` wpisu roju)
+  var NAZWY_PLANET = { jupiter: 'Jowisz', saturn: 'Saturn' };
+  function dzienUTC(jd) { return new Date((jd - 2440587.5) * 86400000).getUTCDate(); }
+  // Scena orbit: ta sama chwila i miejsce co łąka (Ziemia chwili w początku układu); czyste rachunki także w node.
+  var GEO = SR.geometriaOrbit(roj(), WAR_ATM);
+
   // Liczby kadru — JEDNO źródło dla plakietek i etykiet (i dla testu zgodności z narracją): wszystko z wywołań
   // ZjawiskaRoje; `kadr` = te same wartości zaokrąglone tak, jak pokazuje je obraz.
   function liczbyKadru() {
@@ -106,10 +124,38 @@
     k.atmosfera = { samolotKm: A.samolotKm, blyskKm: A.blyskKm.slice(), stacjaKm: A.stacjaKm };
     k.predkosc = roj().kalendarz.v;                                   // km/s, kalendarz IMO
     k.metrowNaKlatke = k.predkosc * 1000 / KLATKI_NA_SEKUNDE;
+    // orbity (zadanie 11): wszystko z wpisu roju przez ZjawiskaRoje i Ephemeris
+    var r = roj(), C = r.cialo.orbita, c0 = Roje.pozycjaCiala(r, CHWILA.jd), nb = Roje.odlegloscOdOrbity(C, CHWILA.jd);
+    k.cialoNazwa = r.cialo.nazwa;
+    // okres z III prawa Keplera (a [AU] → lata), odległość od Słońca z położenia w chwili sceny
+    var Ze = Eph.REAL_PLANETS.filter(function (x) { return x.id === 'earth'; })[0], zS = Eph.positionAt(Ze, CHWILA.jd);
+    // „N razy dalej od Słońca niż Ziemia”: iloraz odległości ciała i Ziemi od Słońca w chwili sceny
+    k.orbita = { odSlonca: Math.hypot(c0.x, c0.y, c0.z), razyDalej: Math.hypot(c0.x, c0.y, c0.z) / Math.hypot(zS.x, zS.y, zS.z),
+      nachylenie: C.i, okresLat: Math.pow(C.a, 1.5), q: C.a * (1 - C.e), Q: C.a * (1 + C.e) };
+    k.tuzObok = { au: nb.au, mlnKm: nb.au * MLN_KM_NA_AU, ksiezyca: nb.au * KM_NA_AU / KM_KSIEZYCA };
+    var z = r.rezonans, slad = z.slady.filter(function (x) { return x.wybuch === ROK_SLADU; })[0];
+    if (!slad) throw new Error('Ursydy: brak śladu pyłu z wybuchem ' + ROK_SLADU + ' w grupie rezonansu wpisu roju');
+    if (!NAZWY_PLANET[z.planeta]) throw new Error('Ursydy: brak polskiej nazwy planety rezonansu ' + z.planeta);
+    k.rezonans = { planeta: z.planeta, planetaNazwa: NAZWY_PLANET[z.planeta], pyl: Object.assign({}, z.pyl), cialo: Object.assign({}, z.cialo),
+      stulecia: z.stulecia, opoznienieLat: z.opoznienieLat, slad: Object.assign({}, slad) };
+    var okno = Roje.oknoRoku(r, GEO.rok);
+    var p0 = Eph.positionAt(Ze, okno.od), p1 = Eph.positionAt(Ze, okno.do);
+    k.struga = { szerokoscAU: Roje.szerokoscStrugi(r, GEO.rok), drogaAU: Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z),
+      od: dzienUTC(okno.od), do: dzienUTC(okno.do - 1),                      // `do` okna = dzień po ostatnim dniu aktywności
+      lata: LATA_PASMA.map(function (rok) {
+        if (!r.wybuchy.some(function (w) { return w.rok === rok; })) throw new Error('Ursydy: rok ' + rok + ' z LATA_PASMA nie stoi we wybuchy wpisu roju');
+        return rok;
+      }) };
     k.kadr = { radiantAlt: Math.round(k.radiantAlt), sekundNaSmugeWybuchu: Math.round(k.sekundNaSmugeWybuchu),
       naGodzine: { ciemne: Math.round(tempa.ciemne), pelnia: Math.round(tempa.pelnia), wybuch: Math.round(tempa.wybuch) },
       atmosfera: { samolotKm: Math.round(A.samolotKm), blyskKm: A.blyskKm.map(Math.round), stacjaKm: Math.round(A.stacjaKm) },
-      predkosc: Math.round(k.predkosc), metrowNaKlatke: Math.round(k.metrowNaKlatke) };
+      predkosc: Math.round(k.predkosc), metrowNaKlatke: Math.round(k.metrowNaKlatke),
+      orbita: { razyDalej: Math.round(k.orbita.razyDalej), nachylenie: Math.round(k.orbita.nachylenie), okresLat: Math.round(k.orbita.okresLat * 10) / 10 },
+      tuzObok: { mlnKm: Math.round(k.tuzObok.mlnKm), ksiezyca: Math.round(k.tuzObok.ksiezyca) },
+      rezonans: { pyl: k.rezonans.pyl, cialo: k.rezonans.cialo, stulecia: k.rezonans.stulecia, opoznienieLat: k.rezonans.opoznienieLat,
+        slad: { rok: slad.rok, wybuch: slad.wybuch } },
+      struga: { szerokoscMlnKm: Math.round(k.struga.szerokoscAU * MLN_KM_NA_AU), drogaMlnKm: Math.round(k.struga.drogaAU * MLN_KM_NA_AU),
+        od: k.struga.od, do: k.struga.do, lata: k.struga.lata.slice() } };
     return k;
   }
   // Napisy plakietek z liczb kadru (czyste; widok dokłada zegar).
@@ -124,8 +170,20 @@
     samolot: function (K) { return 'samolot · ' + K.kadr.atmosfera.samolotKm + ' km'; },
     stacja: function (K) { return 'stacja kosmiczna · ' + K.kadr.atmosfera.stacjaKm + ' km'; },
     pas: function (K) { return 'tu świecą meteory\n' + K.kadr.atmosfera.blyskKm[0] + '–' + K.kadr.atmosfera.blyskKm[1] + ' km nad ziemią'; },
-    ziarenko: function (K) { return K.kadr.predkosc + ' km/s · smuga w prawdziwym tempie\nw jednej klatce filmu: ' + K.kadr.metrowNaKlatke + ' m'; }
+    ziarenko: function (K) { return K.kadr.predkosc + ' km/s · smuga w prawdziwym tempie\nw jednej klatce filmu: ' + K.kadr.metrowNaKlatke + ' m'; },
+    kometa: function (K) { return K.cialoNazwa + ' dziś, bez warkocza\n' + K.kadr.orbita.razyDalej + ' razy dalej od Słońca niż Ziemia'; },
+    orbita: function (K) { return 'pętla komety · nachylona o ' + K.kadr.orbita.nachylenie + '°\njeden obieg: ' + przecinek(K.kadr.orbita.okresLat) + ' roku'; },
+    tuzObok: function (K) { return K.kadr.tuzObok.mlnKm + ' mln km\n' + K.kadr.tuzObok.ksiezyca + ' odległości Księżyca'; },
+    planeta: function (K) { var z = K.kadr.rezonans.pyl; return K.rezonans.planetaNazwa + '\nna jego ' + z.planeta + ' obiegów pył robi ' + z.cialo; },
+    pyl: function (K) { var z = K.kadr.rezonans; return 'pętla pyłu zsuwa się przez ' + z.stulecia + ' stuleci\npył zostaje ' + z.opoznienieLat + ' lat za kometą'; },
+    slad: function (K) { var z = K.kadr.rezonans.slad; return 'pył z roku ' + z.rok + '\nw Ziemi w grudniu ' + z.wybuch; },
+    strugaWejscie: function (K) { return K.kadr.struga.od + ' grudnia'; },
+    strugaWyjscie: function (K) { return K.kadr.struga.do + ' grudnia'; },
+    strugaDroga: function (K) { return 'droga Ziemi w strudze: ' + K.kadr.struga.drogaMlnKm + ' mln km'; },
+    strugaPoprzek: function (K) { return 'w poprzek: ' + K.kadr.struga.szerokoscMlnKm + ' mln km'; },
+    pasmo: function (K) { return 'gęstsze pasma, wybuchy\n' + K.kadr.struga.lata.join(' · '); }
   };
+  function przecinek(x) { return String(x).replace('.', ','); }
 
   /* =====================================================================
      Zestawy (budowane raz, wspólne dla kroków łąki)
@@ -138,7 +196,11 @@
     gwiazdy: function (c) { return Sceny().niebo(c, roj(), { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd, lm: LM.ciemne, wNieskonczonosci: { kotwica: KAMERA, zasieg: 2 } }); },
     atmosfera: function (c) { return Sceny().atmosfera(c, roj(), WAR_ATM); },
     lakaNoc: function (c) { return Sceny().lakaNoc(c, { ksiezyc: Ksiezyc.wysokosc(CHWILA.jd, CHWILA.lat, CHWILA.lon), patrzy: PATRZY, czlowiek: CZLOWIEK }); },
-    smugi: function (c) { return Sceny().smugiNaNiebie(c, { r: 220 }); }
+    smugi: function (c) { return Sceny().smugiNaNiebie(c, { r: 220 }); },
+    // scena orbit: całe niebo (także pod horyzontem łąki — kamera patrzy w każdą stronę) w czystej nieskończoności,
+    // ten sam obrót co łąka; orbity, Ziemia, struga z wpisu roju
+    nieboOrbit: function (c) { return Sceny().niebo(c, roj(), { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd, lm: LM.ciemne, calaSfera: true, wNieskonczonosci: {} }); },
+    orbity: function (c) { return Sceny().orbity(c, roj(), WAR_ATM); }
   };
 
   /* =====================================================================
@@ -279,6 +341,7 @@
   // Pierwsze ujęcie kończy się, patrząc tam, gdzie patrzy makro (cel wspólny, kamera na tej samej prostej): dojazd
   // w drugie ujęcie jest wtedy czystym najazdem, bez obrotu.
   var Z_OKO = v3(OKO, Rk, -0.4), Z_CEL = v3(MAKRO.srodek, MAKRO.obok, MAKRO.r * 1.6), Z_OS = jedn(v3(Z_CEL, Z_OKO, -1));
+  var Z_FOV = 50, Z_KOMP = [0.15, 0.35];    // kadr szwu na radiancie: koniec obu ujęć „ziarenko” i cały odjazd „wstecz”
   var GORA_MAKRO = jedn(v3(GORA, Z_OS, -Z_OS[1]));                     // „w górę” kadru makro (pion bez składowej wzdłuż osi)
   function blisko(c) {                                                  // 0 = kamera przy torach, 1 = przy okruchu (makro)
     var k = c.kamera.position, d = Math.hypot(k.x - MAKRO.srodek[0], k.y - MAKRO.srodek[1], k.z - MAKRO.srodek[2]);
@@ -325,6 +388,103 @@
       } };
   }
 
+  /* ---------- orbity (kroki „wstecz” … „struga”) ---------- */
+  function wekt(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function skal(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function obrocWokol(v, os, katDeg) {                                    // Rodrigues: v obrócony wokół jednostkowej osi
+    var k = katDeg * Math.PI / 180, c = Math.cos(k), sn = Math.sin(k), d = skal(os, v) * (1 - c), x = wekt(os, v);
+    return [v[0] * c + x[0] * sn + os[0] * d, v[1] * c + x[1] * sn + os[1] * d, v[2] * c + x[2] * sn + os[2] * d];
+  }
+  var ORBITY = ['nieboOrbit', 'orbity'];
+  var RZ = GEO.promienZiemi, NE = GEO.normalnaEkliptyki, NC = GEO.normalnaCiala, ND = GEO.liniaWezlow;
+  var BLISKO_SILNIKA = 0.05;         // near kamery silnika bez pola `blisko` (zjawiska/widok.js, BLISKO): odjazd kończy się na nim
+  // Wstecz: kierunek, FOV i kompozycja końca kroku „ziarenko” (W_KIER = oś kadru spod torów) — gwiazdy stoją w kadrze.
+  // Kamera jedzie tyłem wzdłuż osi radiantu (−Rk), przesunięta w bok o W_B od środka Ziemi (Ziemia z prawej strony kadru,
+  // radiant i Kochab nad jej brzegiem), od wysokości ~450 km (W_B = 1,07 promienia Ziemi) do 10 AU. Odległość od Ziemi
+  // d(u) = RZ · exp(L0 + (L1 − L0) · u^W_P): na początku wolno (Ziemia zasłania pół kadru), w połowie kula (ok. 15 promieni),
+  // na końcu kropka; |d ln d / dt| ≤ 1,8 1/s przy czasie W_CZAS (docs/material-filmowy.md:285, test briefu).
+  var W_KIER = Z_OS, W_B = 1.07 * RZ, W_P = 2.23, W_CZAS = 18, W_PUNKTY = 61;
+  var W_BOK = (function () { var p = jedn(wekt(W_KIER, GORA)); return jedn(v3(p, Rk, -skal(p, Rk))).map(function (x) { return -x; }); })();
+  var W_TOR = [], W_CEL = [];
+  (function () {
+    var L0 = Math.log(W_B / RZ), L1 = Math.log(10 * GEO.skala / RZ);
+    for (var i = 0; i < W_PUNKTY; i++) {
+      var u = i / (W_PUNKTY - 1), d = RZ * Math.exp(L0 + (L1 - L0) * Math.pow(u, W_P)), sR = Math.sqrt(Math.max(0, d * d - W_B * W_B));
+      var P = v3(v3([0, 0, 0], Rk, -sR), W_BOK, W_B);
+      W_TOR.push(P); W_CEL.push(v3(P, W_KIER, d));                         // cel w odległości d: kierunek stały, krok pozycji względny
+    }
+  })();
+  // Orbita: łuk kamery wokół środka pętli ciała i drogi Ziemi — od widoku z ukosa (pętla otwarta) do widoku prawie wzdłuż
+  // linii węzłów, gdzie obie płaszczyzny widać z krawędzi i pętla stoi do drogi Ziemi pod kątem nachylenia.
+  var O_SRODEK = (function () {
+    var pk = GEO.orbitaCiala.concat(GEO.orbitaZiemi), mn = [0, 1, 2].map(function (i) { return Math.min.apply(null, pk.map(function (q) { return q[i]; })); });
+    var mx = [0, 1, 2].map(function (i) { return Math.max.apply(null, pk.map(function (q) { return q[i]; })); });
+    return [0, 1, 2].map(function (i) { return (mn[i] + mx[i]) / 2; });
+  })();
+  function kierunekLuku(a) { var k = a * Math.PI / 180; return jedn(suma(NC, Math.cos(k), ND, Math.sin(k))); }
+  var O_ODL = 140, O_LUK = [40, 54, 68, 82];
+  // Tuż obok: kamera prostopadle do odcinka Ziemia → najbliższy punkt orbity ciała (obie drogi widać wtedy jako dwie
+  // równoległe linie z przerwą) i do dwusiecznej kierunków obu dróg; łuk wokół odcinka.
+  var T_N = GEO.najblizej, T_EN = jedn(T_N), T_SRODEK = v3([0, 0, 0], T_N, 0.5);
+  var T_TC = jedn(v3(GEO.punktCiala(GEO.nuNajblizej + 0.2), GEO.punktCiala(GEO.nuNajblizej - 0.2), -1));
+  var T_TZ = jedn(v3(GEO.ziemiaW(CHWILA.jd + 0.01), GEO.ziemiaW(CHWILA.jd - 0.01), -1));
+  var T_WIDOK = jedn(wekt(T_EN, jedn(v3(T_TC, T_TZ, 1))));
+  var POW_ZIEMI = 25;                 // powiększenie kuli Ziemi w krokach „tuż obok” i „struga” (podpis: ciała powiększone)
+  // Struga: kamera prostopadle do osi strugi i do drogi Ziemi (obie w pełnej długości, przecinają się pod kątem cięcia).
+  var S_TS = jedn(v3(GEO.punktStrumienia(GEO.nuStrugi + 0.2), GEO.punktStrumienia(GEO.nuStrugi - 0.2), -1));
+  var S_SRODEK = v3(GEO.wejscie, v3(GEO.wyjscie, GEO.wejscie, -1), 0.5), S_WIDOK = jedn(wekt(S_TS, T_TZ)).map(function (x) { return -x; });
+  var S_JAZDA = 14;                   // czas przejazdu Ziemi przez strugę w kadrze [s] (dni aktywności przyspieszone)
+  // Sześć stuleci: od widoku całości (pętla ciała i orbita Jowisza) do przerwy z kroku „tuż obok”, w której pasma pyłu
+  // zsuwają się z pętli komety na drogę Ziemi.
+
+  // Kochab z lewej strony gwiazdy: z prawej przesuwa się Ziemia, która w połowie odjazdu staje tuż obok niego
+  function etykietyOrbit(c) { var n = c.zestaw('nieboOrbit'); return [{ cel: n.gwiazda('Kochab'), tekst: 'Kochab', kotwica: 'lewo', klasa: 'm', dx: -4 }, etykietaGwiazdy(n, 'Polaris', 'Polarna')]; }
+  function et(cel, tekst, klasa, kotwica, dx, dy) { return { cel: cel, tekst: tekst, klasa: klasa || 'w', kotwica: kotwica || 'prawo', dx: dx || 0, dy: dy || 0 }; }
+  function zbudujWstecz(c) {
+    var kw = c.zestaw('orbity').kotwice;
+    return { etykiety: etykietyOrbit(c).concat([et(kw.ziemia, 'Ziemia', 'granat', 'prawo', 10)]),
+      krok: function (t, z) {
+        // orbity i znaczniki Słońca i ciała wyłaniają się, gdy kamera odjedzie dalej niż ok. 0,03 AU (funkcja położenia
+        // kamery w tej klatce, a ono — funkcja t)
+        var dAU = c.kamera.position.length() / GEO.skala, k = gladko(Math.log(dAU / 0.03) / Math.log(0.6 / 0.03));
+        z.orbity.ustaw({ orbity: k, znaczniki: k });
+      } };
+  }
+  function zbudujOrbite(c) {
+    var K = liczbyKadru(), kw = c.zestaw('orbity').kotwice;
+    return { etykiety: [et(kw.slonce, 'Słońce', 'zloto', 'gora', 0, -8), et(kw.ziemia, 'Ziemia', 'granat', 'dol', 0, 8),
+      et(kw.cialo, napisyKadru.kometa(K), 'w', 'prawo', 10), et(kw.kat, napisyKadru.orbita(K), 'zloto', 'prawo', 8)],
+      krok: function (t, z) { z.orbity.ustaw({ kat: gladko(t / 3) }); } };
+  }
+  function zbudujTuzObok(c) {
+    var K = liczbyKadru(), kw = c.zestaw('orbity').kotwice;
+    return { etykiety: [et(kw.ziemia, 'Ziemia', 'granat', 'dol', 0, 8), et(kw.najblizej, napisyKadru.tuzObok(K), 'zar', 'prawo', 12),
+      et(kw.punktNajblizej, 'pętla komety', 'zloto', 'gora', 0, -8), et(kw.ksiezyc, 'orbita Księżyca w skali', 'm', 'prawo', 6)],
+      krok: function (t, z) {
+        // Ziemia rośnie do powiększenia w pierwszych sekundach (ciągle z kadrem kroku „orbita”)
+        z.orbity.ustaw({ odcinek: gladko((t - 0.5) / 2), ksiezyc: gladko((t - 1) / 2), powiekszenie: 1 + (POW_ZIEMI - 1) * gladko(t / 2.5) });
+      } };
+  }
+  function zbudujStulecia(c) {
+    var K = liczbyKadru(), kw = c.zestaw('orbity').kotwice;
+    return { etykiety: [et(kw.planeta, napisyKadru.planeta(K), 'w', 'prawo', 10), et(kw.cialo, K.cialoNazwa, 'zloto', 'prawo', 10),
+      et(kw.zsuw, napisyKadru.pyl(K), 'w', 'lewo', -12), et(kw.ziemia, napisyKadru.slad(K), 'zar', 'prawo', 12)],
+      krok: function (t, z, zd) {
+        var pyl = zd ? gladko((t - zd.pyl) / 8) : 1, zsuw = zd ? gladko((t - zd.zsuw) / 10) : 1;
+        z.orbity.ustaw({ planeta: 1, cialoOrbita: 1, strumien: 0.6 * zsuw, slady: { odkryte: pyl, zsuw: zsuw, zsuwKrycie: pyl } });
+      } };
+  }
+  function zbudujStruge(c) {
+    var K = liczbyKadru(), kw = c.zestaw('orbity').kotwice, ok = GEO.okno;
+    return { etykiety: [et(kw.strugaWejscie, napisyKadru.strugaWejscie(K), 'granat', 'dol', 0, 10), et(kw.strugaWyjscie, napisyKadru.strugaWyjscie(K), 'granat', 'dol', 0, 10),
+      et(kw.strugaDroga, napisyKadru.strugaDroga(K), 'granat', 'gora', 0, -10), et(kw.strugaPoprzek, napisyKadru.strugaPoprzek(K), 'w', 'prawo', 10),
+      et(kw.pasmo, napisyKadru.pasmo(K), 'zar', 'lewo', -12), et(kw.ziemia, 'Ziemia', 'granat', 'gora', 0, -8)],
+      krok: function (t, z, zd) {
+        var f = zd ? gladko((t - zd.jazda) / S_JAZDA) : 0.5;
+        z.orbity.ustaw({ struga: 1, strumien: 0.5, orbity: 0.6, cialoOrbita: 0, powiekszenie: POW_ZIEMI, jd: ok.od + (ok.do - ok.od) * f });
+      } };
+  }
+
   /* =====================================================================
      Kroki
      ===================================================================== */
@@ -332,6 +492,11 @@
   var R2 = 'Łąka pod Warszawą · Skąd wyleciała';
   var R3 = 'Nad łąką · Sto kilometrów nad tobą';
   var R4 = 'Nad łąką · Jedno ziarenko';
+  var R5 = 'Wokół Słońca · Wstecz po torze';
+  var R6 = 'Wokół Słońca · Kometa, która tędy nie przechodzi';
+  var R7 = 'Wokół Słońca · Tuż obok';
+  var R8 = 'Wokół Słońca · Sześć stuleci';
+  var R9 = 'Wokół Słońca · Ziemia wchodzi w strugę';
   var R10 = 'Łąka pod Warszawą · Ile naprawdę';
   var R12 = 'Łąka pod Warszawą · Jak spojrzeć samemu';
   var NA_POLNOC = [wPrzod(21, PATRZY, 100), wPrzod(24, PATRZY, 100)];
@@ -408,16 +573,106 @@
       scena: 'atmosfera', strefa: null,
       // kadr od początku obejmuje radiant (niżej z lewej) i tor smugi (wyżej z prawej): smuga zawsze w kadrze, w filmie i w krokach
       ujecie: { ruch: 'zoom: spod torów kadr wolno zacieśnia się na torze, po którym przeleci smuga (kamera cofa się wzdłuż osi torów)', tor: [OKO, Z_OKO],
-        cel: Z_CEL, fov: [55, 50], czas: 14, komp: [0.15, 0.35] },
-      // drugie ujęcie: makro okrucha (obok ziarenko piasku), trzecie w jego ruchu — kamera obchodzi okruch z boku toru
-      drugieUjecie: { od: { wers: 3, po: 0.2 }, ruch: 'makro: okruch obok ziarenka piasku, potem kamera obchodzi go z boku — świeci powietrze',
-        tor: [v3(Z_CEL, Z_OS, -1.3), v3(Z_CEL, Z_OS, -1.15), v3(v3(MAKRO.srodek, Rk, 0.35), jedn(L.mieszaj3(MAKRO.widok, MAKRO.bok, 0.8)), -2.0)],
-        cel: [Z_CEL, Z_CEL, v3(MAKRO.srodek, Rk, 0.35)],
-        fov: [30, 36], czas: 20, komp: [0, 0] },
+        cel: Z_CEL, fov: [55, Z_FOV], czas: 14, komp: Z_KOMP },
+      // drugie ujęcie: makro okrucha (obok ziarenka piasku), trzecie w jego ruchu — kamera obchodzi okruch z boku toru,
+      // a na końcu wraca na linię wzroku obserwatora i kończy się kadrem, od którego zaczyna „wstecz” (kierunek Z_OS, FOV
+      // i kompozycja szwu): ostatnia klatka filmu kroku = pierwsza klatka odjazdu, most bez obrotu i bez przesunięcia gwiazd
+      drugieUjecie: { od: { wers: 3, po: 0.2 }, ruch: 'makro: okruch obok ziarenka piasku, potem kamera obchodzi go z boku — świeci powietrze — i wraca na linię wzroku',
+        tor: [v3(Z_CEL, Z_OS, -1.3), v3(Z_CEL, Z_OS, -1.15), v3(v3(MAKRO.srodek, Rk, 0.35), jedn(L.mieszaj3(MAKRO.widok, MAKRO.bok, 0.8)), -2.0), v3(Z_CEL, Z_OS, -1.6)],
+        cel: [Z_CEL, Z_CEL, v3(MAKRO.srodek, Rk, 0.35), Z_CEL],
+        fov: [30, Z_FOV], czas: 24, komp: [[0, 0], Z_KOMP] },
       zestawy: ['gwiazdy', 'atmosfera'],
       zdarzenia: { smuga: { wers: 1, po: 0.8 }, zar: { wers: 4, po: 1.0 } },   // smuga pod „wpada w powietrze z prędkością”, żar pod „Widzisz powietrze”
       ustaw: function (c, z) { z.atmosfera.ustaw({}); },
       zbuduj: zbudujZiarenko
+    },
+    {
+      klucz: 'wstecz', czesc: R5, tytul: 'Wstecz po torze',
+      narracja: [
+        'Znasz już kierunek, więc sprawdź, co leży na jego drugim końcu. Nie spuszczaj oczu z Kochaba i zacznij się oddalać od Ziemi, tyłem, wzdłuż linii, po której lecą okruchy.',
+        'Gwiazdy nie drgną: są za daleko, żeby twoja podróż je poruszyła. Za to Ziemia maleje. Najpierw zasłania pół nieba, potem jest kulą, potem kropką na tle tych samych gwiazd.',
+        'Oddalasz się, aż zobaczysz to, czego z łąki zobaczyć się nie da: drogi, po których to wszystko krąży.'
+      ],
+      podpis: 'Odjazd w skali wzdłuż osi radiantu: Ziemia w prawdziwej wielkości, gwiazdy na swoich miejscach, odległość rośnie logarytmicznie. Gdy Ziemia w kadrze ma mniej niż dwa piksele średnicy, zastępuje ją znacznik.',
+      przypisy: [],
+      scena: 'orbity', strefa: [0, 0, 0, RZ],
+      przejscie: 'most',                                          // te same gwiazdy w tym samym miejscu kadru: szew na radiancie
+      ujecie: { ruch: 'dolly-out: tyłem wzdłuż osi radiantu, od Ziemi tuż pod kamerą do dziesięciu odległości Ziemi od Słońca',
+        tor: W_TOR, cel: W_CEL, fov: Z_FOV, komp: Z_KOMP, czas: W_CZAS, blisko: [5e-6, BLISKO_SILNIKA] },
+      zestawy: ORBITY,
+      ustaw: function (c, z) { z.orbity.ustaw({ orbity: 0, znaczniki: 0 }); },
+      zbuduj: zbudujWstecz
+    },
+    {
+      klucz: 'orbita', czesc: R6, tytul: 'Kometa, która tędy nie przechodzi',
+      narracja: [
+        'Nazywa się 8P/Tuttle, a jej jądro, bryła lodu i pyłu, ma 4,5 kilometra średnicy. Okrąża Słońce raz na 13,6 roku po wydłużonej pętli.',
+        'Jej pętla stoi do drogi Ziemi prawie na sztorc: jest pochylona o 55 stopni.',
+        'W grudniu 2026 roku komety tu nie ma. Jest po drugiej stronie pętli, 10 razy dalej od Słońca niż Ziemia, i wciąż się oddala.',
+        'Tak daleko od Słońca kometa nie ma warkocza. To ciemna, zamarznięta bryła.'
+      ],
+      podpis: 'Odległości w skali: pętla komety i droga Ziemi z elementów orbit, kometa w położeniu z grudnia. Słońce, Ziemia i kometa jako znaczniki, bo w tej skali byłyby niewidoczne.',
+      przypisy: [4, 5],
+      scena: 'orbity', strefa: GEO.slonce.concat([1]),
+      ujecie: { ruch: 'arc: łuk wokół pętli od widoku z ukosa do widoku wzdłuż linii węzłów — pętla staje na sztorc',
+        tor: O_LUK.map(function (a) { return v3(O_SRODEK, kierunekLuku(a), -O_ODL); }), cel: O_SRODEK, fov: 40, czas: 22, komp: [0, 0] },
+      zestawy: ORBITY,
+      ustaw: function (c, z) { z.orbity.ustaw({}); },
+      zbuduj: zbudujOrbite
+    },
+    {
+      klucz: 'tuz-obok', czesc: R7, tytul: 'Tuż obok',
+      narracja: [
+        'Znajdź miejsce, w którym pętla komety podchodzi najbliżej drogi Ziemi. Nie przecinają się. Między nimi zostaje przerwa szeroka na 14 milionów kilometrów, 35 razy tyle, ile dzieli Ziemię od Księżyca.',
+        'Ziemia nigdy nie wjeżdża na tor komety. Mija go bokiem.',
+        'Pył komety tu jest. Skoro kometa tędy nie przechodzi, to skąd się wziął?'
+      ],
+      podpis: 'Odległości w skali, ciała powiększone. Orbita Księżyca w skali, odcinek do najbliższego punktu pętli komety policzony z jej elementów.',
+      przypisy: [5],
+      scena: 'orbity', strefa: [0, 0, 0, RZ * POW_ZIEMI * 3],
+      ujecie: { ruch: 'arc: łuk wokół przerwy między drogami — z każdej strony to dwie osobne linie',
+        tor: [-24, 0, 24].map(function (a, i) { return v3(T_SRODEK, obrocWokol(T_WIDOK, T_EN, a), -[2.7, 2.5, 2.3][i]); }), cel: T_SRODEK, fov: 32, czas: 22, komp: [0, 0] },
+      zestawy: ORBITY,
+      ustaw: function (c, z) { z.orbity.ustaw({ odcinek: 0 }); },
+      zbuduj: zbudujTuzObok
+    },
+    {
+      klucz: 'stulecia', czesc: R8, tytul: 'Sześć stuleci',
+      narracja: [
+        'Za każdym razem, gdy kometa wraca w pobliże Słońca, zostawia za sobą pył. Okruchy ruszają prawie tą samą pętlą co ona, ale nie zostają na niej na zawsze, bo rządzi nimi Jowisz.',
+        'Trzyma je w rytmie: na każde 14 swoich okrążeń Słońca pozwala im zrobić 12.',
+        'Pył uwięziony w swoim nie rozsypuje się wzdłuż orbity, tylko trzyma się w pasmach. Jego pętla powoli się zsuwa i po mniej więcej sześciu stuleciach jej najbliższy Słońcu punkt schodzi na drogę Ziemi.',
+        'Dlatego najgęstszy pył trafia w Ziemię wtedy, gdy komety dawno tu nie ma: około sześciu lat po jej powrocie, kiedy ona jest na dalekim końcu pętli.',
+        'W grudniu 1945 roku w Ziemię trafił pył, który kometa zostawiła w roku 1392.'
+      ],
+      podpis: 'Schemat: pasma pyłu między pętlą komety a strugą i ich zsuwanie, przyspieszone; orbity Jowisza i komety oraz rytm pyłu z pracy o śladach pyłu komety.',
+      przypisy: [7],
+      scena: 'orbity', strefa: GEO.slonce.concat([1]),
+      ujecie: { ruch: 'dolly-in: od Jowisza i całej pętli do przerwy przy Ziemi, gdzie pasmo pyłu schodzi z pętli komety na drogę Ziemi',
+        tor: [v3(O_SRODEK, kierunekLuku(82), -200), v3(T_SRODEK, obrocWokol(T_WIDOK, T_EN, -30), -45), v3(T_SRODEK, T_WIDOK, -3.0)],
+        cel: [O_SRODEK, L.mieszaj3(O_SRODEK, T_SRODEK, 0.85), T_SRODEK],
+        fov: [40, 36], czas: 24, komp: [0, 0] },
+      zestawy: ORBITY,
+      zdarzenia: { pyl: { wers: 0, po: 0.5 }, zsuw: { wers: 4, po: 0.5 } },   // pasma od „zostawia za sobą pył”, zsuwanie od „Jego pętla powoli się zsuwa”
+      ustaw: function (c, z) { z.orbity.ustaw({ planeta: 1, slady: { odkryte: 0, zsuw: 0, zsuwKrycie: 0 } }); },
+      zbuduj: zbudujStulecia
+    },
+    {
+      klucz: 'struga', czesc: R9, tytul: 'Ziemia wchodzi w strugę',
+      narracja: [
+        'Zobacz więc drugą drogę, tę, której z łąki nie widać: strugę pyłu. Biegnie podobnie jak pętla komety, ale obok niej, i to ona, nie kometa, przechodzi przez drogę Ziemi.',
+        'Ziemia wjeżdża w strugę 17 grudnia i wyjeżdża z niej 26. Przez te dni pokonuje 26 milionów kilometrów. Tnie strugę na ukos, więc sama struga jest węższa: ma w poprzek około 21 milionów kilometrów.',
+        'Czasem trafia się w strudze pasmo dużo gęstsze, jeden z tych sześćsetletnich śladów. Wtedy jest wybuch.'
+      ],
+      podpis: 'Szerokość strugi w skali, gęstość umowna: cząstek ubywa od osi, gęstsze pasmo opisane latami wybuchów. Ziemia powiększona, jej droga przez strugę w dniach aktywności roju.',
+      przypisy: [1, 6],
+      scena: 'orbity', strefa: [0, 0, 0, GEO.strugaPromien],
+      ujecie: { ruch: 'arc: wolny łuk z boku strugi, Ziemia przejeżdża przez nią w poprzek kadru',
+        tor: [-12, 0, 12].map(function (a, i) { return v3(S_SRODEK, obrocWokol(S_WIDOK, T_TZ, a), -[3.7, 3.45, 3.25][i]); }), cel: S_SRODEK, fov: 36, czas: 22, komp: [0, 0] },
+      zestawy: ORBITY,
+      zdarzenia: { jazda: { wers: 2, po: 0 } },                    // Ziemia rusza pod „Ziemia wjeżdża w strugę 17 grudnia”
+      ustaw: function (c, z) { z.orbity.ustaw({ struga: 1, strumien: 0.5, orbity: 0.6, cialoOrbita: 0, powiekszenie: POW_ZIEMI, jd: GEO.okno.od }); },
+      zbuduj: zbudujStruge
     },
     {
       klucz: 'ile', czesc: R10, tytul: 'Ile naprawdę',
@@ -462,7 +717,8 @@
     }
   ];
   // Kadr smoke (`tPogl`): chwila z kotwicy zdarzenia kroku (smuga w locie, nakładka z przedłużeniami, noc wybuchu).
-  var POGL = { laka: ['smuga', 0.3], skad: ['wstecz', 4], ziarenko: ['smuga', 0.45], ile: ['wybuch', 7.7], klamra: ['smuga', 0.3] };
+  var POGL = { laka: ['smuga', 0.3], skad: ['wstecz', 4], ziarenko: ['smuga', 0.45], ile: ['wybuch', 7.7], klamra: ['smuga', 0.3],
+    stulecia: ['zsuw', 6], struga: ['jazda', S_JAZDA / 2] };
   kroki.forEach(function (k) { var p = POGL[k.klucz]; if (p) k.tPogl = L.zdarzeniaKroku(k)[p[0]] + p[1]; });
 
   /* =====================================================================

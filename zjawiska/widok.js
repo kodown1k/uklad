@@ -28,6 +28,10 @@
               etykiety?[], przyrzad?, animuj?(ctx, t, wlasne, z, dt, zd), zdarzenia?{nazwa: {wers, po?}}, dzwiek?{wiatr},
               tPogl?, strefa?[x,y,z,r] }
               (strefa = bryła, w którą kamera ujęcia nie wchodzi; pilnuje test „kontrakt kina”)
+     ujecie.blisko? = płaszczyzna `near` kamery na czas renderu tego kroku (liczba > 0 albo [start, koniec], interpolowana
+       geometrycznie w postępie ujęcia — `ZjawiskaLogika.bliskoUjecia`), także w każdym z dwóch renderów klatki przejścia
+       filmu; bez pola near = BLISKO (0,05), jak dotąd. Tylko pierwsze ujęcie: `drugieUjecie.blisko` silnik pomija, więc
+       `sprawdzZjawisko` je odrzuca. Po co: odjazd w prawdziwej skali od promienia Ziemi do 10 AU.
    Zdarzenia sceny przypięte do wersów: `zd` = {nazwa: chwila} w czasie odbiorcy (krok: t kroku; zestaw: jego t), liczone
    z napisów — w filmie z osi czasu (`os.kroki[i].zdarzenia` = czas filmu, `zdarzeniaKroku` = czas kroku), w krokach od
    wejścia w krok; null, gdy krok ich nie ma. `akcenty(tOd, tDo, zd)` → [{t, typ, …}] zdarzenia dźwiękowe sceny w oknie
@@ -164,6 +168,13 @@
   }
 
   /* ---------- renderer / scena (jedne dla wszystkich zjawisk) ---------- */
+  var BLISKO = 0.05;             // near kamery kroku bez pola `ujecie.blisko` (stałe od początku silnika)
+  // near kroku na czas jego renderu (pole `ujecie.blisko` w postępie u); zmiana przelicza rzut (setViewOffset zostaje)
+  function ustawBlisko(k, u) {
+    var n = L.bliskoUjecia(k.ujecie, u), kam = gl.kamera;
+    if (n == null) n = BLISKO;
+    if (kam.near !== n) { kam.near = n; kam.updateProjectionMatrix(); }
+  }
   function zapewnijGL() {
     if (gl) return gl;
     var T = window.THREE;
@@ -171,7 +182,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(new T.Color(token('pustka')), 1);
     var scena = new T.Scene();
-    var kamera = new T.PerspectiveCamera(32, L.KINO.PROPORCJA, 0.05, 600);
+    var kamera = new T.PerspectiveCamera(32, L.KINO.PROPORCJA, BLISKO, 600);
     kamera.position.set(0, 4, 12);
     var swiatla = new T.Group();                 // światła silnika — gaszone, gdy scena ma `wlasneSwiatlo`
     swiatla.name = 'swiatla-silnika';
@@ -917,6 +928,7 @@
   function animujScene(p, sc, opis, dtZestawow) {
     if (p.zastosowany !== sc.i + 1 || p.zastosowaneGwiazdy !== !!sc.gwiazdy) pokazZawartosc(p, sc.i + 1, sc.gwiazdy);
     var k = p.def.kroki[sc.i], uj = k.ujecie, c = opis.czasy(sc.i);
+    ustawBlisko(k, c.u);
     // tło przygaszane w ujęciu (przybliżenie „rack focus” bez postprocessingu głębi)
     var tlo = uj.tlo == null ? 1 : (typeof uj.tlo === 'number' ? uj.tlo : uj.tlo[0] + (uj.tlo[1] - uj.tlo[0]) * c.u);
     if (p.z.gwiazdy && p.z.gwiazdy.jasnosc) p.z.gwiazdy.jasnosc(sc.gwiazdy ? 1 : tlo);
