@@ -15,8 +15,14 @@
    WŁASNY renderer, scena i kamera na własnym <canvas> — nic nie trafia do sceny solar.js.
    Gdy `Zjawiska.aktywny === true`, pętla `animate` w solar.js nie renderuje (strażnik na jej początku).
 
-   Kontrakt pliku zjawiska: `Zjawiska.rejestruj({ id, tytul, zrodla, pochodzenie, zestawy, kroki })`
-     zestawy[nazwa](ctx) → { grupa, ustaw?(opcje), animuj?(t, dt, zd) }   — obiekty wspólne dla wielu kroków, budowane raz
+   Kontrakt pliku zjawiska: `Zjawiska.rejestruj({ id, tytul, zrodla, pochodzenie, zestawy, kroki, dane? })`
+     dane = { nazwa: 'ścieżka.json' } — pliki JSON pobierane po rejestracji, ZANIM zjawisko się otworzy (ładowanie czeka
+       na nie); zestawy i kroki dostają je jako `ctx.dane.<nazwa>` (adres z tym samym dopiskiem wersji co dane Układu,
+       `APP_VER` z solar.js). Nieudane pobranie = odrzucenie ładowania i błąd konsoli `Zjawiska: …`, nigdy puste dane.
+     zestawy[nazwa](ctx) → { grupa, ustaw?(opcje), animuj?(t, dt, zd), wlasneSwiatlo? }   — obiekty wspólne dla wielu kroków, budowane raz
+     wlasneSwiatlo: true (w zestawie albo w wyniku `zbuduj` kroku) = scena niesie własne światła; dopóki jest pokazana,
+       światła silnika (`gl.swiatla`: ambient + kierunkowe) są zgaszone — przełącza `pokazZawartosc`, także w każdym
+       z dwóch renderów klatki przejścia filmu. Bez tego pola oświetlenie jak dotąd.
      krok = { czesc, tytul, narracja[], ramka?, podpis, przypisy?, scena, ujecie:{ruch,tor,cel,fov,czas,komp?,przechyl?,dollyZoom?,tlo?},
               zestawy?[], ustaw?(ctx, z), zbuduj?(ctx) → { grupa, etykiety?, krok?(t, z, zd), akcenty?(tOd, tDo, zd, t0), ton?(t, t0), ... },
               etykiety?[], przyrzad?, animuj?(ctx, t, wlasne, z, dt, zd), zdarzenia?{nazwa: {wers, po?}}, dzwiek?{wiatr},
@@ -59,7 +65,8 @@
   var Z = window.Zjawiska = { aktywny: false };
 
   var definicje = {};            // id → definicja zarejestrowana przez plik zjawiska
-  var ladowanie = {};            // id → Promise ładowania skryptu
+  var ladowanie = {};            // id → Promise ładowania skryptu (i danych z pola `dane`)
+  var daneZjawisk = {};          // id → { nazwa: JSON } pobrane z pola `dane` definicji (→ ctx.dane)
   var przebiegi = {};            // id → stan uruchomieniowy (korzeń sceny, zbudowane zestawy, cache kroków)
   var tryb = 'uklad';            // 'uklad' | 'lista' | 'prezentacja'
   var biez = null;               // bieżący przebieg (w trybie 'prezentacja')
@@ -117,17 +124,41 @@
     if (!def || !def.id || !Array.isArray(def.kroki)) { console.error('Zjawiska: zła definicja', def && def.id); return; }
     definicje[def.id] = def;
   };
+  // Pliki z pola `dane` definicji → daneZjawisk[id]; zjawisko bez `dane` przechodzi od razu (jak dotąd).
+  function pobierzDane(def) {
+    var dane = def.dane || {}, nazwy = Object.keys(dane);
+    if (!nazwy.length || daneZjawisk[def.id]) { daneZjawisk[def.id] = daneZjawisk[def.id] || {}; return Promise.resolve(def); }
+    var wersja = typeof APP_VER === 'string' ? '?v=' + encodeURIComponent(APP_VER) : '';   // APP_VER: solar.js (dane Układu)
+    return Promise.all(nazwy.map(function (n) {
+      var adres = dane[n] + wersja;
+      return fetch(adres).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) { return [n, j]; }, function (e) {
+        throw new Error('nie udało się pobrać danych „' + n + '” (' + adres + '): ' + (e && e.message || e));
+      });
+    })).then(function (pary) {
+      var o = {};
+      pary.forEach(function (p) { o[p[0]] = p[1]; });
+      daneZjawisk[def.id] = o;
+      return def;
+    });
+  }
   function zaladuj(id) {
-    if (definicje[id]) return Promise.resolve(definicje[id]);
     if (ladowanie[id]) return ladowanie[id];
     var wpis = wpisRejestru(id);
     if (!wpis) return Promise.reject(new Error('nieznane zjawisko'));
-    ladowanie[id] = new Promise(function (ok, zle) {
+    var skrypt = definicje[id] ? Promise.resolve(definicje[id]) : new Promise(function (ok, zle) {
       var s = document.createElement('script');
       s.src = wpis.skrypt;
       s.onload = function () { definicje[id] ? ok(definicje[id]) : zle(new Error('plik nie zarejestrował zjawiska')); };
-      s.onerror = function () { delete ladowanie[id]; zle(new Error('nie udało się wczytać pliku')); };
+      s.onerror = function () { zle(new Error('nie udało się wczytać pliku')); };
       document.head.appendChild(s);
+    });
+    ladowanie[id] = skrypt.then(pobierzDane).catch(function (e) {
+      delete ladowanie[id];                       // następna próba wczytuje od nowa (plik albo same dane)
+      console.error('Zjawiska: ' + id + ': ' + (e && e.message || e));
+      throw e;
     });
     return ladowanie[id];
   }
@@ -142,16 +173,19 @@
     var scena = new T.Scene();
     var kamera = new T.PerspectiveCamera(32, L.KINO.PROPORCJA, 0.05, 600);
     kamera.position.set(0, 4, 12);
-    scena.add(new T.AmbientLight(0xffffff, 0.5));
+    var swiatla = new T.Group();                 // światła silnika — gaszone, gdy scena ma `wlasneSwiatlo`
+    swiatla.name = 'swiatla-silnika';
+    swiatla.add(new T.AmbientLight(0xffffff, 0.5));
     var swiatlo = new T.DirectionalLight(0xffffff, 0.95);
     swiatlo.position.set(4, 8, 6);
-    scena.add(swiatlo);
+    swiatla.add(swiatlo);
+    scena.add(swiatla);
     var sterowanie = new T.OrbitControls(kamera, el.canvas);
     sterowanie.enableDamping = true; sterowanie.dampingFactor = 0.08;
     sterowanie.enablePan = false; sterowanie.minDistance = 1.5; sterowanie.maxDistance = 60;
     sterowanie.addEventListener('start', function () { if (rezyseria) ustawRezyserie(false); });   // gest przerywa reżyserię
     wek = new T.Vector3(); wek2 = new T.Vector3();
-    gl = { renderer: renderer, scena: scena, kamera: kamera, sterowanie: sterowanie };
+    gl = { renderer: renderer, scena: scena, kamera: kamera, sterowanie: sterowanie, swiatla: swiatla };
     try { post = zbudujPost(T, renderer); } catch (e) { console.warn('Zjawiska: pass obrazu niedostępny, zwykły render', e); post = null; }
     window.addEventListener('resize', dopasuj);
     document.addEventListener('fullscreenchange', dopasuj);
@@ -273,6 +307,7 @@
     p.ctx = {
       THREE: T, L: L, scena: p.korzen, kamera: g.kamera,
       kolor: function (n) { return new T.Color(token(n)); },
+      dane: daneZjawisk[def.id] || {},          // pliki z pola `dane` definicji (pobrane w `zaladuj`)
       generator: generator,
       ograniczonyRuch: ograniczonyRuch,
       rozmiar: function () { return { w: kadr.w, h: kadr.h, dpr: g.renderer.getPixelRatio() }; },
@@ -562,6 +597,9 @@
       z[nz] = zz; p.aktywne.push(zz);
     });
     if (!tylkoGwiazdy && p.kroki[i] && p.kroki[i].grupa) p.kroki[i].grupa.visible = true;
+    // własne światło sceny (zestaw albo scena kroku) gasi światła silnika na czas tej zawartości
+    var wlasne = p.aktywne.some(function (zz) { return zz.wlasneSwiatlo === true; }) || (!tylkoGwiazdy && !!p.kroki[i] && p.kroki[i].wlasneSwiatlo === true);
+    gl.swiatla.visible = !wlasne;
     p.z = z;
     if (!tylkoGwiazdy && k.ustaw) k.ustaw(p.ctx, z, p.kroki[i]);
     p.zastosowany = n; p.zastosowaneGwiazdy = !!tylkoGwiazdy;

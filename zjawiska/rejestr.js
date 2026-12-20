@@ -15,6 +15,13 @@
       tytul: 'Rodzaje sztucznych satelitów Ziemi',
       opis: 'Dlaczego satelita to kamień, który spada i ciągle chybia — i jak wysokość orbity rozstrzyga o wszystkim: od parteru, który sam się sprząta, po półkę Clarke\'a, na której satelity stoją.',
       skrypt: 'zjawiska/satelity.js'
+    },
+    {
+      id: 'ursydy',
+      tytul: 'Ursydy: pył komety, która tędy nie przechodzi',
+      opis: 'Co roku tuż przed Wigilią Ziemia wpada w pył komety, której droga wcale nie krzyżuje się z naszą.',
+      skrypt: 'zjawiska/ursydy.js',
+      ukryte: true            // do odsłonięcia: działa po id (#zjawisko=ursydy), bez karty na listach
     }
   ];
   if (typeof module !== 'undefined' && module.exports) module.exports = REJESTR;
