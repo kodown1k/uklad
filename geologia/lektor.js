@@ -16,7 +16,8 @@
    Przeglądarka:
      GeologiaLektor.utworz(katalog, czasy, ctx?, opcje?) → { przygotuj(ids) → Promise, graj(id, offset_s, kiedy?, poKoncu?), zatrzymaj(), pauza(),
        wznow(), cisza(bool), zegar(zawsze?) → s|null, kotwicz(t), przesun(d), ctxChwili(t) → s|null, planuj(wersy, horyzont_s), stan() → 'gra'|'cisza'|'brak',
-       zwolnij(), blad(id) → { status } | null (status HTTP ostatniej nieudanej próby, 0 = sieć/dekodowanie) }
+       zwolnij(), blad(id) → { status } | null (status HTTP ostatniej nieudanej próby, 0 = sieć/dekodowanie), zrodla() → liczba
+       źródeł na liście (także zaplanowanych naprzód), grajace() → liczba źródeł, których start ≤ ctx.currentTime }
      GeologiaLektor.trybOdtwarzania(navigator) — sesja audio 'playback' (iOS: dźwięk mimo przełącznika wyciszenia), na gest.
      katalog = prefiks adresu (np. 'geologia/teneryfa/lektor/') albo funkcja plik → adres (token zaproszenia, ruling 9-2);
      ctx = AudioContext (wspólny z podkładem geologia/dzwiek.js); opcje.wyjscie = węzeł wejścia (mikser podkładu), inaczej
@@ -201,7 +202,7 @@
       var s = ctx.createBufferSource();
       s.buffer = b; s.connect(wzm);
       s.start(t, off);
-      var z = { s: s, id: id };
+      var z = { s: s, id: id, start: t };              // start: chwila kontekstu (grajace())
       zrodla.push(z);
       s.onended = function () {
         var i = zrodla.indexOf(z); if (i >= 0) zrodla.splice(i, 1); try { s.disconnect(); } catch (_) { /* nic */ }
@@ -262,6 +263,8 @@
     }
     return { przygotuj: przygotuj, graj: graj, zatrzymaj: zatrzymaj, pauza: pauza, wznow: wznow, cisza: cisza, zegar: zegar, kotwicz: kotwicz, przesun: przesun, ctxChwili: ctxChwili,
       planuj: planuj, stan: stan, zwolnij: zwolnij, zrodla: function () { return zrodla.length; },
+      // nagrania brzmiące TERAZ: źródła, których chwila startu ≤ ctx.currentTime (zrodla() liczy też zaplanowane naprzód)
+      grajace: function () { var c = ctx ? ctx.currentTime : 0; return zrodla.filter(function (z) { return z.start <= c; }).length; },
       // ostatni błąd wczytania nagrania: { status } (status HTTP, 0 = sieć/dekodowanie) albo null, gdy nagranie jest
       blad: function (id) { return zle[id] && !bufory[id] ? { status: statusy[id] || 0 } : null; },
       zdekodowane: function () { return Object.keys(bufory).length; } };

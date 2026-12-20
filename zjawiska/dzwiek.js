@@ -8,7 +8,10 @@
      wiatr (szum → pasmowy → dolnoprzepustowy otwierany poziomem wiatru: gaśnie i wraca filtrem)               │   → master
      przelot (szum → pasmowy przemiatany `pasmo`)                                                              │   (≤ 0,5)
      akcenty: „bip” (sinus, dwie fale o oktawę), „zderzenie” (krótki szum przez pasmowy)                       ┘
-   Pauza = `ctx.suspend()`, przewinięcie zatrzymuje zaplanowane akcenty. */
+     lektor: `wejscie` (GainNode 1,0) → ctx.destination — wprost, nie przez master ani kompresor: głos nie jest ściszany
+       razem z podkładem ani gaszony w ciszy przejść. Wpina się tu odtwarzacz geologia/lektor.js (`utworz(…, ctx,
+       { wyjscie: silnik.wejscie })`, ten sam AudioContext — wspólny zegar z podkładem); `poziomLektora()` = RMS na wejściu.
+   Pauza = `ctx.suspend()` (stoi też lektor), przewinięcie zatrzymuje zaplanowane akcenty. */
 (function (root) {
   var BAZA = [73.42, 110.0, 146.83, 164.81, 220.0];   // D2 A2 D3 E3 A3 — pusta kwinta + nona
   var WYSOKIE = [587.33, 880.0];                       // D5 A5
@@ -17,10 +20,12 @@
   function utworz() {
     var AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return null;
-    var ctx = new AC(), master = ctx.createGain(), comp = ctx.createDynamicsCompressor(), analiza = null, buf = null;
+    var ctx = new AC(), master = ctx.createGain(), comp = ctx.createDynamicsCompressor(), analiza = null, analizaL = null;
     var stale = [], zaplanowane = new Set(), wyslane = {};
     master.gain.value = 0;
     comp.connect(master); master.connect(ctx.destination);
+    var wejscie = ctx.createGain();                    // wejście lektora: obok podkładu, wprost do wyjścia
+    wejscie.connect(ctx.destination);
     function graj(o) { o.start(); stale.push(o); return o; }
     function filtr(typ, f, q) { var b = ctx.createBiquadFilter(); b.type = typ; b.frequency.value = f; if (q) b.Q.value = q; return b; }
     function wzm(v, dokad) { var g = ctx.createGain(); g.gain.value = v; g.connect(dokad); return g; }
@@ -51,8 +56,16 @@
       zaplanowane.add(src);
       src.onended = function () { zaplanowane.delete(src); };
     }
+    // RMS z analizatora podpinanego leniwie do węzła (pierwszy odczyt uzbraja, więc zwraca ciszę)
+    function analizator(wezel) { var a = ctx.createAnalyser(); wezel.connect(a); return { a: a, buf: new Float32Array(a.fftSize) }; }
+    function rms(x) {
+      var s = 0; x.a.getFloatTimeDomainData(x.buf);
+      for (var j = 0; j < x.buf.length; j++) s += x.buf[j] * x.buf[j];
+      return Math.sqrt(s / x.buf.length);
+    }
     var api = {
       ctx: ctx,
+      wejscie: wejscie,
       zagrane: 0,                                      // licznik zaplanowanych akcentów (diagnostyka eye-checku)
       teraz: function () { return ctx.currentTime; },
       // cele z miksera: płynnie (setTargetAtTime) i tylko zmienione — cele stoją przez całe kroki, a każde wywołanie
@@ -89,12 +102,9 @@
       przewin: function () { zaplanowane.forEach(function (s) { try { s.stop(); } catch (_) { /* już stoi */ } }); zaplanowane.clear(); },
       wstrzymaj: function (p) { return (p ? ctx.suspend() : ctx.resume()).catch(function () {}); },
       // poziom RMS wyjścia (diagnostyka eye-checku: czy coś w ogóle gra); analizator podpinany leniwie, obok ścieżki
-      poziom: function () {
-        if (!analiza) { analiza = ctx.createAnalyser(); master.connect(analiza); buf = new Float32Array(analiza.fftSize); }
-        var s = 0; analiza.getFloatTimeDomainData(buf);
-        for (var j = 0; j < buf.length; j++) s += buf[j] * buf[j];
-        return Math.sqrt(s / buf.length);
-      },
+      poziom: function () { if (!analiza) analiza = analizator(master); return rms(analiza); },
+      // poziom RMS głosu na `wejscie` (Zjawiska.stan().film.lektor.poziom); analizator jak wyżej, leniwie
+      poziomLektora: function () { if (!analizaL) analizaL = analizator(wejscie); return rms(analizaL); },
       zamknij: function () {
         api.przewin();
         master.gain.setTargetAtTime(0, ctx.currentTime, 0.15);

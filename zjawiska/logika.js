@@ -1,6 +1,7 @@
 'use strict';
 /* Zjawiska naukowe — czysta logika widoku prezentacji (bez DOM/THREE; dual-export jak earth-fx.js).
-   - adres: hash `#zjawisko=<id>&krok=N` i zapytanie `?smoke&zjawisko=<id>&krok=N`,
+   - adres: hash `#zjawisko=<id>&krok=N` i zapytanie `?smoke&zjawisko=<id>&krok=N` (oba z hakiem `&lektor=lokalny`),
+     źródło nagrań lektora (`zrodloLektora`) i wersy dla odtwarzacza (`wersyLektora`),
    - przejścia między krokami i mapowanie klawiszy,
    - pomocnicze funkcje czasu/kamery (wygładzanie, pętla, okno),
    - wartości schematów: Ryc. 4 (dwa zachowania pierścienia) i Ryc. 5 (trzy źródła energii),
@@ -48,6 +49,7 @@
         o.film = true;
         if (_chwila(p.t) !== undefined) o.t = _chwila(p.t);
       }
+      if (p.lektor === 'lokalny') o.lektor = 'lokalny';   // hak nagrań lektora z repo (tylko localhost — zrodloLektora)
       return o;
     }
     if ('zjawiska' in p) return { zjawisko: null, krok: 1 };
@@ -70,7 +72,17 @@
       if (_chwila(p.t) !== undefined) o.t = _chwila(p.t);
       if (TYPY_PRZEJSC.indexOf(p.przejscie) >= 0) o.przejscie = p.przejscie;   // podgląd: każde przejście tego typu
     }
+    if (p.lektor === 'lokalny') o.lektor = 'lokalny';     // `&lektor=lokalny`: smoke filmu z osią z nagrań (bez odtwarzacza)
     return o;
+  }
+  // Źródło nagrań lektora filmu zjawiska → { baza: 'zjawiska/lektor/<id>/' } albo null (film bez lektora, zero żądań).
+  // Na razie tylko hak `lektor === 'lokalny'` na hoście lokalnym (nagrania z repo); każdy inny przypadek → null.
+  var HOSTY_LOKALNE = ['localhost', '127.0.0.1', '[::1]', '::1'];
+  function zrodloLektora(o) {
+    o = o || {};
+    if (typeof o.id !== 'string' || !ID_RE.test(o.id)) return null;
+    if (o.lektor !== 'lokalny' || HOSTY_LOKALNE.indexOf(o.host) < 0) return null;
+    return { baza: 'zjawiska/lektor/' + o.id + '/' };
   }
   function budujHash(id, krok) {
     if (!id) return '#zjawiska';
@@ -549,6 +561,23 @@
     }
     return { dlugosc: dl, kroki: out, calosc: t, lektor: lektor };
   }
+  // Ile wersów ma wpis w czasy.json, ale nagranie nie jest aktualne (`aktualne` = GeologiaLektor.aktualne(wersy, czasyJson)):
+  // te wersy film pokazuje napisem w tempie tekstu, bez głosu (widok ostrzega raz, gdy > 0). Wers bez wpisu się nie liczy.
+  function nieaktualneNagrania(wersy, czasyJson, aktualne) {
+    var wpisy = czasyJson && czasyJson.wersy || {}, a = aktualne || {};
+    return (wersy || []).filter(function (w) { return Object.prototype.hasOwnProperty.call(wpisy, w.id) && !Object.prototype.hasOwnProperty.call(a, w.id); }).length;
+  }
+  // Wersy dla odtwarzacza lektora w kroku i (0-based) osi `os`: [{id, start, koniec}] kroku i i następnego, tylko te
+  // z nagraniem AKTUALNYM (id w `czasy`, czas > 0) — wers bez wpisu idzie napisem bez głosu (inaczej odtwarzacz
+  // zagrałby stare nagranie pod nowym napisem). Czasy filmu z osi (koniec = nagranie + KINO.PAUZA_LEKTORA).
+  function wersyLektora(os, i, czasy) {
+    var out = [];
+    for (var j = i; j <= i + 1 && j < os.kroki.length; j++) {
+      if (j < 0) continue;
+      os.kroki[j].wersy.forEach(function (w) { if (czasNagrania(czasy, w.id) > 0) out.push({ id: w.id, start: w.start, koniec: w.koniec }); });
+    }
+    return out;
+  }
   // Chwila t filmu → krok wg zawartości (i, 0-based), czas w kroku i przejście w toku ({do, f ∈ [0,1), typ}).
   function lokalizujFilm(os, t) {
     var K = os.kroki, i = 0;
@@ -867,7 +896,7 @@
   }
 
   var api = {
-    parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash,
+    parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash, zrodloLektora: zrodloLektora, wersyLektora: wersyLektora, nieaktualneNagrania: nieaktualneNagrania,
     ograniczKrok: ograniczKrok, przejscie: przejscie, akcjaKlawisza: akcjaKlawisza,
     uzupelnijKroki: uzupelnijKroki, TYPY_PRZEJSC: TYPY_PRZEJSC, PRZEJSCIA_CIAGLE: CIAGLE, przejscieKroku: przejscieKroku, wersyFilmu: wersyFilmu, idWersu: idWersu, wersyDoNagran: wersyDoNagran, znakiBezWymowy: znakiBezWymowy,
     rozpiszWersy: rozpiszWersy, chwileZdarzen: chwileZdarzen, ujeciaKroku: ujeciaKroku, czescNapisu: czescNapisu, DZWIEK: DZWIEK, wysokoscRozdzialu: wysokoscRozdzialu, tonWindy: tonWindy,

@@ -10,7 +10,26 @@
      - obraz: własny pass bloom + winieta + ziarno na render targetach (bez bibliotek), z bezpiecznym powrotem
        do zwykłego renderu, gdy pass się nie zbuduje,
      - seans = film (spacja = pauza), pełny ekran (`F`), dźwięk (domyślnie wyłączony): w filmie silnik `dzwiek.js`
-       sterowany mikserem z logika.js i akcentami scen (zegar filmu idzie za currentTime), w krokach dron.
+       sterowany mikserem z logika.js i akcentami scen (zegar filmu idzie za currentTime), w krokach dron,
+     - lektor filmu: nagrania wersów z `zjawiska/lektor/<id>/` (źródło: `ZjawiskaLogika.zrodloLektora` — na razie tylko
+       hak `&lektor=lokalny` na localhost; bez źródła film jak dawniej, zero żądań). Ze źródłem: przy otwarciu zjawiska
+       raz `geologia/lektor.js` (widok zjawisk nie dokłada drugiego znacznika; gdy wstawiła go już Geologia — czeka na
+       jej) i `czasy.json` (GeologiaLektor.pobierzCzasy) — oba w jednym terminie 4 s; film powstaje dopiero po
+       rozstrzygnięciu pobrania (karta startu z napisem „Wczytuję lektora…”, silnik dźwięku już w geście), na osi
+       `osCzasuFilmu(def, { dlugosc: 'skrot', czasy: GeologiaLektor.aktualne(wersyDoNagran(def), czasy.json) })` — wersy
+       z nagraniem aktualnym trwają nagranie + pauza lektora, nieaktualne idą w tempie tekstu bez głosu (jedno
+       console.warn z ich liczbą — `nieaktualneNagrania`). Oś liczy się raz, na starcie filmu: wers, którego MP3 nie
+       doszło w trakcie filmu, trwa tyle co nagranie i idzie w ciszy z napisem. Błąd albo limit pobrania: oś z tekstu i jedno `console.warn('Zjawiska: lektor
+       niedostępny (…)')`. Odtwarzacz (GeologiaLektor.utworz) tylko w filmie z dźwiękiem, na AudioContext silnika
+       (`{ wyjscie: silnik.wejscie }`, głos obok podkładu): co klatkę `planuj(wersyLektora(os, krok, czasy), 1)`,
+       `kotwicz(film.t + GeologiaLektor.WYPRZEDZENIE)` (głos zgodny z chwilą filmu: odtwarzacz wiąże kotwicę z
+       currentTime + WYPRZEDZENIE, zegar filmu z currentTime) po utworzeniu, przewinięciu, wznowieniu, powrocie karty
+       i zmianie mistrza zegara, a także gdy zegar filmu przyciął skok mistrza (rozjazd > 0,1 s), `przygotuj`
+       bieżącego kroku na starcie i po przewinięciu, następnego przy 30% bieżącego; `zwolnij()` przed `silnik.zamknij()`.
+       Smoke z hakiem: oś z nagrań bez odtwarzacza i bez AudioContext (marker po zbudowaniu osi). Tryb kroków bez lektora.
+       Stan: `Zjawiska.stan().film.lektor` → { stan, grajace, poziom, roznica } albo null (bez odtwarzacza; roznica =
+       zegar odtwarzacza − film.t [s], null bez zegara, np. w pauzie); `Zjawiska.stan().lektor` → { stan } albo null —
+       czy odtwarzacz istnieje, niezależnie od filmu (zwolnienie po wyjściu).
 
    WŁASNY renderer, scena i kamera na własnym <canvas> — nic nie trafia do sceny solar.js.
    Gdy `Zjawiska.aktywny === true`, pętla `animate` w solar.js nie renderuje (strażnik na jej początku).
@@ -43,7 +62,7 @@
    ma być idempotentne (pełny stan z parametrów, bez przyrostów), a `krok`/`animuj` kroku funkcją czasu `t` — stan
    przyrostowy (np. malowanie płótna) sam się resetuje, gdy `t` wraca. `dt` dostają tylko zestawy, raz na klatkę.
    Sceny budowane leniwie przy pierwszym wejściu w krok; przy wyjściu tylko `visible = false` (zero realokacji).
-   Haki testowe: `?smoke&zjawisko=<id>&krok=N[&t=0..1][&data=RRRR-MM-DD]` — kamera od razu w kadrze końcowym ujęcia (albo
+   Haki testowe: `?smoke&zjawisko=<id>&krok=N[&t=0..1][&data=RRRR-MM-DD][&lektor=lokalny]` — kamera od razu w kadrze końcowym ujęcia (albo
    w postępie t), napisy w całości, UI widoczne, bez ziarna i cięć; marker `ZJAWISKA_READY <id> <krok> <liczba>`.
    Zegar: `ctx.teraz()` → ms od epoki — poza smoke `Date.now()`, w smoke z `&data=` południe UTC tego dnia, w smoke bez
    daty stałe 2026-12-19 12:00 UTC (data zła albo nieistniejąca: `parsujZapytanie` jej nie podaje — zegar stały i błąd
@@ -93,8 +112,13 @@
   var film = null;               // Seans = film zjawiska: logika.zegarFilmu (t, pauza, mistrz) + os z logika.osCzasuFilmu (null = tryb kroków)
   var dzwiekWl = false;          // przycisk dźwięku: w filmie gra silnik filmu (zjawiska/dzwiek.js), w krokach dron
   var dron = null;               // { ctx, osc[], wzm } po pierwszym włączeniu w krokach (gra, gdy dzwiekWl && !film)
+  var dronGra = false;           // dron ustawiony na granie (Zjawiska.stan().dron)
   var silnik = null;             // dźwięk filmu (ZjawiskaDzwiek) — tylko w filmie z włączonym dźwiękiem
   var planDo = 0, miksT = -1;    // planista: akcenty zaplanowane do tej chwili filmu; czas audio ostatniego miksu
+  var hakLektora = null;         // 'lokalny' z adresu (#…&lektor=lokalny, ?smoke&…&lektor=lokalny) — na życie strony
+  var lektor = null;             // { id, baza, obietnica, wynik } — czasy.json zjawiska w tym otwarciu (wynik: {baza, czasyJson, czasy} | null)
+  var czekaStart = null;         // { p } — start filmu czeka na czasy.json (drugi klik nie startuje drugiego filmu)
+  var odtw = null, odtwKrok = -1;   // odtwarzacz lektora (GeologiaLektor) — tylko z silnikiem; krok, dla którego przygotowano następny
   var smoke = false, smokeT = null, smokeTeraz = null, gotowosc = null;
   var TERAZ_SMOKE = Date.UTC(2026, 11, 19, 12);   // zegar zjawiska w smoke bez `&data=`
   var mqRuch = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -701,6 +725,9 @@
   // `bezPowrotu` = wyjście z widoku (nie wracaj do ujęcia kroku).
   function ustawSeans(wl, t0, bezPowrotu) {
     wl = !!wl && !!biez;
+    if (!wl && czekaStart) { czekaStart = null; kartaCzeka(false); uzgodnijDzwiek(); }   // start czekający odwołany: jego silnik też
+    else if (wl && czekaStart) return;          // start już czeka na czasy.json lektora (drugi klik nie startuje drugiego)
+    else if (wl && czekajNaLektora(t0, bezPowrotu)) return;
     el.seans.setAttribute('aria-pressed', String(wl));
     el.seans.setAttribute('data-ikona', wl ? 'pauza' : 'gra');
     el.postep.hidden = !wl;
@@ -708,11 +735,12 @@
     if (el.start) el.start.hidden = true;
     if (wl && document.activeElement && document.activeElement.tagName === 'BUTTON') el.korzen.focus({ preventScroll: true });   // spacja ma pauzować, nie klikać
     if (wl) {
-      var os = L.osCzasuFilmu(smoke && q && q.przejscie ? L.zPrzejsciami(biez.def, q.przejscie) : biez.def, { dlugosc: 'skrot' });   // hak smoke: &przejscie=<typ>
+      var nagrania = lektor && lektor.id === biez.def.id ? lektor.wynik || null : null;   // bez źródła: null (oś z tekstu)
+      var os = L.osCzasuFilmu(smoke && q && q.przejscie ? L.zPrzejsciami(biez.def, q.przejscie) : biez.def, { dlugosc: 'skrot', czasy: nagrania ? nagrania.czasy : null });   // hak smoke: &przejscie=<typ>
       var t = typeof t0 === 'number' ? t0 : (biez.krok >= biez.def.kroki.length ? 0 : L.celPrzewiniecia(os, os.kroki[biez.krok - 1].start, { idz: biez.krok }));
       if (ciecie) { clearTimeout(ciecie.zegar); ciecie = null; }
       el.czern.classList.remove('on');
-      film = L.zegarFilmu(os.calosc); film.os = os;
+      film = L.zegarFilmu(os.calosc); film.os = os; film.nagrania = os.lektor ? nagrania : null;
       zbudujZnacznikiRozdzialow();
       if (!rezyseria) ustawRezyserie(true);
       zrodloDojazdu = null;
@@ -736,6 +764,7 @@
     planDo = film.t;
     L.resetCiaglosci();                         // skok w czasie: glob/pierścień/słońce od razu w stanie celu, bez dokręcania
     var n = L.lokalizujFilm(film.os, film.t).krok;
+    if (odtw) { kotwiczLektor(); odtwKrok = -1; odtw.przygotuj(idsLektora(n - 1)); }   // stare źródła stop, plan od nowego miejsca
     if (wymus || biez.pokazany !== n) krokFilmu(n);
   }
   function krokFilmu(n) {
@@ -768,6 +797,7 @@
   function pauzaSeansu() {
     film.pauzuj(!film.pauza);
     if (silnik) silnik.wstrzymaj(film.pauza);   // pauza = ctx.suspend(); zegar przestawia kotwice mistrza
+    if (odtw && !film.pauza) kotwiczLektor();   // wznowienie: wers od miejsca filmu, bez źródeł sprzed pauzy
     el.seans.setAttribute('data-ikona', film.pauza ? 'gra' : 'pauza');
   }
   function pelnyEkran() {
@@ -783,15 +813,127 @@
     el.dzwiek.setAttribute('aria-pressed', String(dzwiekWl));
     uzgodnijDzwiek();
   }
+  // Start czekający na czasy.json (czekaStart) też ma silnik: AudioContext powstaje w obsłudze kliknięcia (Safari/iOS
+  // nie wznawia kontekstu utworzonego poza gestem), a film go podejmuje, gdy powstanie; dron w tym czasie milczy.
   function uzgodnijDzwiek() {
-    var wFilmie = dzwiekWl && !!film && !smoke;
+    var wFilmie = dzwiekWl && (!!film || !!czekaStart) && !smoke;
     if (wFilmie && !silnik && window.ZjawiskaDzwiek) {
       silnik = window.ZjawiskaDzwiek.utworz();
-      planDo = film.t; miksT = -1;
-      if (silnik && film.pauza) silnik.wstrzymaj(true);
+      if (silnik) silnik.bezFilmu = true;
     }
-    if (!wFilmie && silnik) { silnik.zamknij(); silnik = null; if (film) film.ustawMistrza(null); }
-    ustawDronWl(dzwiekWl && !film);
+    if (wFilmie && silnik && film && silnik.bezFilmu) {
+      silnik.bezFilmu = false;
+      planDo = film.t; miksT = -1;
+      if (film.pauza) silnik.wstrzymaj(true);
+    }
+    if (wFilmie && silnik && film && !odtw && film.nagrania) utworzOdtwarzacz();
+    if (!wFilmie && silnik) { zwolnijOdtwarzacz(); silnik.zamknij(); silnik = null; if (film) film.ustawMistrza(null); }
+    ustawDronWl(dzwiekWl && !film && !czekaStart);
+  }
+
+  /* ---------- lektor filmu: źródło, czasy.json, odtwarzacz (geologia/lektor.js na AudioContext silnika) ---------- */
+  var SKRYPT_LEKTORA = 'geologia/lektor.js';   // ten sam adres co w PLIKI zakładki Geologia (geologia/ladowanie.js)
+  var TERMIN_LEKTORA = 4000;                   // [ms] jeden termin na skrypt odtwarzacza i obie próby czasy.json
+  var UDZIAL_PIERWSZEJ = 0.625;                // pierwsza próba czasy.json: 5/8 czasu, który został (ponowienie: reszta)
+  var skryptLektora = null;
+  function zrodloLektora(id) { return L.zrodloLektora({ id: id, lektor: hakLektora, host: location.hostname }); }
+  // geologia/lektor.js: gotowy GeologiaLektor, znacznik wstawiony już przez Geologię (czekamy na jego `load`) albo
+  // jeden nowy — widok zjawisk nie dokłada drugiego znacznika; `limit_ms` = czas, który został z TERMIN_LEKTORA.
+  // Wspólny termin: loader Geologii (geologia/ladowanie.js) wstawia swój bez sprawdzania,
+  // więc po filmie zjawiska z lektorem i wejściu w Geologię plik wykona się drugi raz — podmienia tylko
+  // window.GeologiaLektor na równoważne API, a żywy odtwarzacz zjawiska jest domknięciem (0 błędów, zmierzone).
+  function zaladujSkryptLektora(limit_ms) {
+    if (window.GeologiaLektor && window.GeologiaLektor.utworz) return Promise.resolve(window.GeologiaLektor);
+    if (skryptLektora) return skryptLektora;
+    skryptLektora = new Promise(function (ok, zle) {
+      var s = document.querySelector('script[src="' + SKRYPT_LEKTORA + '"]'), nowy = !s;
+      if (nowy) { s = document.createElement('script'); s.src = SKRYPT_LEKTORA; }
+      var zeg = setTimeout(function () { zle(new Error(SKRYPT_LEKTORA + ': brak odpowiedzi')); }, limit_ms);
+      s.addEventListener('load', function () { clearTimeout(zeg); if (window.GeologiaLektor) ok(window.GeologiaLektor); else zle(new Error(SKRYPT_LEKTORA + ' nie wystawił GeologiaLektor')); });
+      s.addEventListener('error', function () { clearTimeout(zeg); zle(new Error('nie udało się wczytać ' + SKRYPT_LEKTORA)); });
+      if (nowy) document.head.appendChild(s);
+    });
+    skryptLektora.then(null, function () { skryptLektora = null; });   // następne otwarcie próbuje od nowa
+    return skryptLektora;
+  }
+  // czasy.json zjawiska — raz na otwarcie zjawiska (wołane przy wejściu w zjawisko i przy starcie filmu); bez źródła null.
+  // Obietnica zawsze się spełnia: wynik { baza, czasyJson, czasy } albo null (film bez lektora, jedno ostrzeżenie).
+  function daneLektora(def) {
+    var zr = zrodloLektora(def.id);
+    if (!zr) return null;
+    if (lektor && lektor.id === def.id) return lektor.obietnica;
+    var d = lektor = { id: def.id, baza: zr.baza, wynik: undefined }, termin = performance.now() + TERMIN_LEKTORA;
+    d.obietnica = zaladujSkryptLektora(TERMIN_LEKTORA).then(function (GL) {
+      var zostalo = termin - performance.now();
+      if (!(zostalo > 1)) { var e = new Error('czasy.json: brak czasu po wczytaniu odtwarzacza'); e.powod = 'siec'; throw e; }
+      return GL.pobierzCzasy({ adres: zr.baza + 'czasy.json', limit_ms: zostalo * UDZIAL_PIERWSZEJ, limitPonowienia_ms: zostalo * (1 - UDZIAL_PIERWSZEJ) }).then(function (cz) {
+        var wersy = L.wersyDoNagran(def), czasy = GL.aktualne(wersy, cz), stare = L.nieaktualneNagrania(wersy, cz, czasy);
+        if (stare) console.warn('Zjawiska: lektor — nieaktualne nagrania ' + stare + ' wersów (idą w tempie tekstu, bez głosu)');
+        return { baza: zr.baza, czasyJson: cz, czasy: czasy };
+      });
+    }).then(null, function (e) {
+      console.warn('Zjawiska: lektor niedostępny (' + (e && e.powod ? e.powod + ': ' : '') + (e && e.message || e) + ')');
+      return null;
+    }).then(function (w) { d.wynik = w; return w; });
+    return d.obietnica;
+  }
+  // Start filmu ze źródłem, zanim pobranie czasy.json się rozstrzygnęło: czekamy (true), potem ustawSeans od nowa —
+  // chyba że w międzyczasie wyszliśmy ze zjawiska (czekaStart wyzerowany) albo film już jest. Na czas czekania karta
+  // startu stoi z nieaktywnymi przyciskami i napisem „Wczytuję lektora…”; silnik dźwięku powstaje od razu (w geście).
+  function czekajNaLektora(t0, bezPowrotu) {
+    var dl = daneLektora(biez.def);
+    if (!dl || lektor.wynik !== undefined) return false;
+    var c = czekaStart = { p: biez };
+    kartaCzeka(true);
+    uzgodnijDzwiek();
+    dl.then(function () {
+      if (czekaStart !== c) return;
+      czekaStart = null;
+      kartaCzeka(false);
+      if (tryb === 'prezentacja' && biez === c.p && !film) ustawSeans(true, t0, bezPowrotu);
+      else uzgodnijDzwiek();
+    });
+    return true;
+  }
+  var napisKarty = null;
+  function kartaCzeka(wl) {
+    if (!el.start) return;
+    var et = el.start.querySelector('.zj-start-et');
+    if (et && napisKarty === null) napisKarty = et.textContent;
+    var NAPIS_CZEKANIA = 'Wczytuję lektora…';
+    if (et) et.textContent = wl ? NAPIS_CZEKANIA : napisKarty;
+    el.startDzwiek.disabled = el.startCicho.disabled = !!wl;
+    if (wl) { if (biez) el.startTytul.textContent = biez.def.tytul; el.start.hidden = false; }
+    else el.start.hidden = true;
+  }
+  // id wersów kroku i z nagraniem aktualnym (przygotuj: dekodowanie z wyprzedzeniem)
+  function idsLektora(i) {
+    var k = film.os.kroki[i];
+    return k ? L.wersyLektora({ kroki: [k] }, 0, film.nagrania.czasy).map(function (w) { return w.id; }) : [];
+  }
+  function utworzOdtwarzacz() {
+    if (!window.GeologiaLektor || !silnik.wejscie) return;
+    var n = film.nagrania;
+    odtw = window.GeologiaLektor.utworz(n.baza, n.czasyJson, silnik.ctx, { wyjscie: silnik.wejscie });
+    kotwiczLektor();
+    odtwKrok = -1;
+    odtw.przygotuj(idsLektora(L.lokalizujFilm(film.os, film.t).i));
+  }
+  function zwolnijOdtwarzacz() { if (odtw) { odtw.zwolnij(); odtw = null; } }
+  // chwila filmu ↔ głos: odtwarzacz wiąże kotwicę z currentTime + WYPRZEDZENIE, zegar filmu z currentTime — stąd + WYPRZEDZENIE
+  function kotwiczLektor() { odtw.kotwicz(film.t + window.GeologiaLektor.WYPRZEDZENIE); }
+  function stanLektora() {
+    var z = odtw.zegar();
+    return { stan: odtw.stan(), grajace: odtw.grajace(), poziom: silnik.poziomLektora(), roznica: z == null ? null : z - film.t };
+  }
+  // co klatkę (z planujDzwiek): wersy bieżącego i następnego kroku z horyzontem 1 s; następny krok dekodowany przy 30%
+  function planujLektor(lok) {
+    var os = film.os, i = lok.i, kr = os.kroki[i];
+    odtw.planuj(L.wersyLektora(os, i, film.nagrania.czasy), 1);
+    if (odtwKrok !== i && i + 1 < os.kroki.length && film.t - kr.start >= WYPRZEDZENIE_BUDOWY * (kr.koniec - kr.start)) {
+      odtwKrok = i;
+      odtw.przygotuj(idsLektora(i + 1));
+    }
   }
   // Dron (tryb kroków): dwa lekko rozstrojone oscylatory przez filtr dolnoprzepustowy; wysokość z numeru kroku.
   function ustawDronWl(wl) {
@@ -802,6 +944,7 @@
       filtr.connect(wzm); wzm.connect(ctx.destination);
       dron = { ctx: ctx, osc: osc, wzm: wzm };
     }
+    dronGra = !!wl && !!dron;
     if (!dron) return;
     if (wl && dron.ctx.state === 'suspended') dron.ctx.resume();
     dron.wzm.gain.setTargetAtTime(wl ? 0.07 : 0, dron.ctx.currentTime, 0.4);
@@ -816,13 +959,24 @@
   // przeglądarkę — zegar klatek); cele miksera ~10 razy na sekundę; akcenty kroku zawartości z wyprzedzeniem PLAN.
   function planujDzwiek(p, lok) {
     var biegnie = silnik.ctx.state === 'running';
-    if (!film.pauza && biegnie !== !!film.mistrz) film.ustawMistrza(biegnie ? silnik : null);
+    if (!film.pauza && biegnie !== !!film.mistrz) {
+      film.ustawMistrza(biegnie ? silnik : null);
+      if (odtw) kotwiczLektor();                // nowa kotwica zegara filmu = nowa kotwica lektora (ten sam czas)
+    }
+    // zegar filmu przyciął skok mistrza (wątek główny stał > 1 s, film ruszył w ukrytej karcie) i sam się przekotwiczył —
+    // lektor został na currentTime: chwila kontekstu, w której odtwarzacz ma film.t, ≠ teraz o > 0,1 s → nowa kotwica.
+    // (ctxChwili, nie zegar(): zegar() przez WYPRZEDZENIE po kotwicy stoi na jej chwili — dałby pętlę kotwic.)
+    if (odtw && film.mistrz && !film.pauza) {
+      var cL = odtw.ctxChwili(film.t);
+      if (cL != null && Math.abs(cL - silnik.teraz()) > 0.1) kotwiczLektor();
+    }
     var t = film.t, teraz = silnik.teraz(), kr = film.os.kroki[lok.i], w = p.kroki[lok.i];
     if (teraz - miksT >= 0.1) {
       var m = L.mikserFilmu(p.def, film.os, t);
       if (w && w.ton) m.ton += w.ton(t, kr.start);                 // glissando sceny (np. Mołnija z promienia satelity)
       silnik.ustaw(m); miksT = teraz;
     }
+    if (odtw) planujLektor(lok);
     var o = (film.pauza || !biegnie) ? null : L.oknoAkcentow(planDo, t);
     if (!o) return;
     var ak = w && w.akcenty ? w.akcenty(o.od, o.do, kr.zdarzenia, kr.start) : [];
@@ -881,7 +1035,7 @@
       }
     }
     Z.klatki = (Z.klatki || 0) + 1;
-    if (gotowosc) { console.log('ZJAWISKA_READY ' + gotowosc.id + ' ' + gotowosc.krok + ' ' + gotowosc.m); gotowosc = null; }
+    if (gotowosc && !czekaStart) { console.log('ZJAWISKA_READY ' + gotowosc.id + ' ' + gotowosc.krok + ' ' + gotowosc.m); gotowosc = null; }
   }
   // Kroki: czas kroku, ujęcie z dojazdem z poprzedniej kamery, jedna scena.
   function opisKrokow(p, k, uj, dtR, wolno) {
@@ -978,6 +1132,8 @@
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (ciecie) { clearTimeout(ciecie.zegar); ciecie = null; el.czern.classList.remove('on'); }
       if (film) ustawSeans(false, null, true);
+      if (czekaStart) { czekaStart = null; kartaCzeka(false); }   // start czekający na lektora anulowany (silnik: niżej)
+      lektor = null;                             // czasy.json — raz na otwarcie zjawiska
       if (dzwiekWl) ustawDzwiek(false);
       if (el.start) el.start.hidden = true;
       ustawPanel(false);
@@ -1033,6 +1189,10 @@
     return zaladuj(id).then(function (def) {
       if (tryb === 'uklad') return false;                    // użytkownik zdążył wrócić do Układu
       el.komunikat.textContent = '';
+      if (biez && biez.def.id !== def.id) {      // inne zjawisko prosto z prezentacji (hash): film i lektor poprzedniego koniec
+        if (film || czekaStart) ustawSeans(false, null, true);
+        lektor = null;
+      }
       ustawTryb('prezentacja');
       try {
         zwolnijWszystkie(przebiegi[def.id]);       // inne zjawisko: poprzednie sceny zwolnione
@@ -1043,6 +1203,7 @@
         p.pokazany = 0;
         pokazKrok(krok || 1, true);               // wejście w zjawisko = cięcie; dojazdy tylko między krokami
         start();
+        daneLektora(def);                         // ze źródłem nagrań: czasy.json od razu (start filmu zwykle już nie czeka)
         if (!smoke) el.korzen.focus({ preventScroll: true });
         return true;
       } catch (e) {
@@ -1064,7 +1225,7 @@
   Z.stan = function () {
     return { tryb: tryb, id: biez && tryb === 'prezentacja' ? biez.def.id : null, krok: biez ? biez.krok : 0, pokazany: biez ? biez.pokazany : 0,
       liczba: biez ? biez.def.kroki.length : 0, tween: !!zrodloDojazdu || !!ciecie, ciecie: !!ciecie, rezyseria: rezyseria,
-      seans: !!film, pauza: !!(film && film.pauza), dzwiek: silnik ? { stan: silnik.ctx.state, mistrz: !!(film && film.mistrz), czas: silnik.teraz(), akcenty: silnik.zagrane } : null, obraz: obrazKlatki ? { sceny: obrazKlatki.sceny.length, miks: obrazKlatki.miks, warp: obrazKlatki.warp, czern: obrazKlatki.czern, etykiety: obrazKlatki.etykiety } : null, film: film ? { t: film.t, calosc: film.os.calosc, krok: biez && biez.pokazany } : null, u: Z.u || 0, napis: napisy.idx, wersow: napisy.h.length, cisza: el.korzen.classList.contains('zj-cisza'),
+      seans: !!film, pauza: !!(film && film.pauza), dzwiek: silnik ? { stan: silnik.ctx.state, mistrz: !!(film && film.mistrz), czas: silnik.teraz(), akcenty: silnik.zagrane } : null, obraz: obrazKlatki ? { sceny: obrazKlatki.sceny.length, miks: obrazKlatki.miks, warp: obrazKlatki.warp, czern: obrazKlatki.czern, etykiety: obrazKlatki.etykiety } : null, film: film ? { t: film.t, calosc: film.os.calosc, krok: biez && biez.pokazany, lektor: odtw ? stanLektora() : null } : null, lektor: odtw ? { stan: odtw.stan() } : null, dron: dronGra, u: Z.u || 0, napis: napisy.idx, wersow: napisy.h.length, cisza: el.korzen.classList.contains('zj-cisza'),
       kadr: { tryb: kadr.tryb, x: kadr.x, w: kadr.w, h: kadr.h, y: kadr.y }, post: !!post && jakosc === 'pelna', jakosc: jakosc, fps: Math.round(fps.wart), klatki: Z.klatki || 0,
       kamera: gl ? { poz: gl.kamera.position.toArray(), fov: stanKamery.fov, komp: stanKamery.komp } : null };
   };
@@ -1104,8 +1265,9 @@
   function startZKarty(zDzwiekiem) {
     var t = el.start.dataset.t ? Number(el.start.dataset.t) : 0;
     el.start.hidden = true;
-    if (zDzwiekiem) ustawDzwiek(true);
+    // najpierw seans: przy czekaniu na lektora istnieje już czekaStart, więc ustawDzwiek tworzy silnik filmu, nie dron
     ustawSeans(true, t);
+    if (zDzwiekiem) ustawDzwiek(true);
   }
   if (el.start) {
     el.startDzwiek.addEventListener('click', function () { startZKarty(true); });
@@ -1148,10 +1310,14 @@
     else idz(a);
   }, true);
   window.addEventListener('keyup', function (e) { if (Z.aktywny) e.stopPropagation(); }, true);
-  document.addEventListener('visibilitychange', function () { if (document.hidden && film && !film.pauza) pauzaSeansu(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && film && !film.pauza) pauzaSeansu();
+    else if (!document.hidden && film && odtw) kotwiczLektor();   // powrót karty: plan lektora od chwili filmu
+  });
 
   // Stan z hasha (L.parsujHash) → widok; wołane przez rejestr zakładek (pierwszy parser, który rozpozna hash).
   function otworzZeStanu(h) {
+    if (h && h.lektor) hakLektora = h.lektor;
     if (!h || !h.zjawisko) { var k = oczekujacyKomunikat; oczekujacyKomunikat = ''; if (tryb !== 'lista') wejdzLista(k); return; }
     if (tryb === 'prezentacja' && biez && biez.def.id === h.zjawisko) {
       if (h.film && !film) pokazKarteStartu(h.t);
@@ -1169,6 +1335,7 @@
   var q = L.parsujZapytanie(location.search);
   if (q && q.smoke) {
     smoke = true; el.korzen.classList.add('zj-smoke');
+    if (q.lektor) hakLektora = q.lektor;
     smokeTeraz = q.data ? Date.UTC(Number(q.data.slice(0, 4)), Number(q.data.slice(5, 7)) - 1, Number(q.data.slice(8, 10)), 12) : TERAZ_SMOKE;
     // `&data=` w adresie, którego parsujZapytanie nie przyjął (zły kształt, dzień nieistniejący): błąd konsoli — smoke
     // liczy błędy, więc literówka daje czerwony przebieg zamiast cichego zegara 2026-12-19
