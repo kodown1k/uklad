@@ -270,7 +270,7 @@ function updateAsterismLabels(){
   asterism.items.forEach(it=>{
     if(!it.labelEl) return;
     if(!it.visible){ it.labelEl.style.display='none'; return; }
-    placeLabel(it.labelEl, it.labelPos);   // placeLabel ustawia left/top + opacity (display ustawia wywołujący)
+    placeLabel(it.labelEl, it.labelPos);   // placeLabel ustawia left/top + opacity 0/1 (display ustawia wywołujący)
   });
 }
 
@@ -3839,7 +3839,6 @@ function animateAlienSystem(dt){
   const step = b=>{
     b.pivot.rotation.y = (days / b.data.periodDays) * Math.PI * 2;   // orbita 1:1 (towarzysze: okres w latach → wolno)
     if(b.labelEl){
-      b.labelEl.style.opacity = 1;                 // reset co klatkę (mirror updateLabels Sol) — placeLabel zeruje gdy za kamerą, ale nie przywraca
       const wp = b.group.getWorldPosition(tmpV);
       placeLabel(b.labelEl, wp.add(new THREE.Vector3(0, b.r + 0.4, 0)));
     }
@@ -5613,26 +5612,30 @@ function animate(){
 
 /* ---------- HTML labels projected from 3D ---------- */
 const projV=new THREE.Vector3();
+// Jedno źródło widoczności etykiety rzutowanej z 3D: punkt przed kamerą → przestaw left/top i opacity=1, za kamerą →
+// opacity=0 (pozycji nie ruszamy). Oba stany ustawiane tutaj: gdy przywracał je wywołujący, etykieta raz schowana
+// za kamerą nie wracała (asteryzmy, Słońce) albo wracała w starym miejscu (planety przy focusie komety).
+// Zwraca true, gdy punkt jest przed kamerą. Wywołujący może potem tylko schować (focus planety).
 function placeLabel(el, world3){
   projV.copy(world3).project(camera);
   const behind = projV.z>1;
-  if(behind){ el.style.opacity=0; return; }
+  if(behind){ el.style.opacity=0; return false; }
   const x=(projV.x*0.5+0.5)*innerWidth, y=(-projV.y*0.5+0.5)*innerHeight;
-  el.style.left=x+'px'; el.style.top=y+'px';
+  el.style.left=x+'px'; el.style.top=y+'px'; el.style.opacity=1;
+  return true;
 }
 function updateLabels(){
   if(!showLabels){ return; }
-  // fade labels when focused on a planet
-  const baseOp = focused ? 0 : 1;
+  // Widoczna = ciało przed kamerą (placeLabel) i brak focusu na planecie.
   bodies.forEach(b=>{
     const el=labelEls[b.data.id];
     const wp=worldPos(b);
     // offset label slightly above the planet
-    placeLabel(el, tmpV.copy(wp).add(new THREE.Vector3(0, b.data.radius+0.6, 0)));
-    if(el.style.opacity!=='0' || !focused) el.style.opacity = baseOp;
+    const front = placeLabel(el, tmpV.copy(wp).add(new THREE.Vector3(0, b.data.radius+0.6, 0)));
+    el.style.opacity = (front && !focused) ? 1 : 0;
   });
-  placeLabel(sunLabel, new THREE.Vector3(0, SUN_RADIUS+2, 0));
-  if(focused) sunLabel.style.opacity=0; else if(sunLabel.style.opacity!=='0') sunLabel.style.opacity=1;
+  const sunFront = placeLabel(sunLabel, new THREE.Vector3(0, SUN_RADIUS+2, 0));
+  sunLabel.style.opacity = (sunFront && !focused) ? 1 : 0;
 }
 
 animate();
