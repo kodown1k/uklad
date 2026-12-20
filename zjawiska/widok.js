@@ -930,7 +930,7 @@
   }
   function zbudujListe() {
     if (el.karty.children.length) return;
-    REJESTR.forEach(function (z) {
+    L.widoczneZjawiska(REJESTR).forEach(function (z) {   // ukryte (`ukryte: true`) działają po id, ale bez karty
       var li = document.createElement('li');
       var b = document.createElement('button'); b.type = 'button'; b.className = 'zj-karta';
       var t = document.createElement('b'); t.textContent = z.tytul;

@@ -761,6 +761,14 @@
     return u;
   }
 
+  // Rejestr → wpisy dla użytkownika: bez wpisów z DOKŁADNIE `ukryte: true` (ścisłe porównanie — `'false'` czy `1`
+  // z literówki nie chowa zjawiska po cichu). Ukryty wpis jest dostępny po id (adres, smoke, testy), ale nie trafia
+  // na listy (karty w widoku, lista na stronie filmy/). Wpis nie-obiektowy (null/undefined) przechodzi dalej —
+  // błąd zgłosi strażnik listy. Kolejność rejestru zostaje.
+  function widoczneZjawiska(rejestr) {
+    return rejestr.filter(function (z) { return !(z && z.ukryte === true); });
+  }
+
   var api = {
     parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash,
     ograniczKrok: ograniczKrok, przejscie: przejscie, akcjaKlawisza: akcjaKlawisza,
@@ -776,7 +784,7 @@
     KINO: KINO, kadrKinowy: kadrKinowy, fovDlaProporcji: fovDlaProporcji, katmull: katmull, fovDollyZoom: fovDollyZoom,
     stanUjecia: stanUjecia, postepUjecia: postepUjecia, oddech: oddech, czyCiecie: czyCiecie,
     podzielNaZdania: podzielNaZdania, czasCzytania: czasCzytania, harmonogramNapisow: harmonogramNapisow,
-    indeksNapisu: indeksNapisu, czasKroku: czasKroku, czestotliwoscDronu: czestotliwoscDronu, rozsunEtykiety: rozsunEtykiety
+    indeksNapisu: indeksNapisu, czasKroku: czasKroku, czestotliwoscDronu: czestotliwoscDronu, rozsunEtykiety: rozsunEtykiety, widoczneZjawiska: widoczneZjawiska
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ZjawiskaLogika = api;
