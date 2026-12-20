@@ -1015,26 +1015,27 @@ function toggleTour(){ tour ? stopTour() : startTour(); }
 /* ============================================================
    Tryb „Rzeczywistość" — realne pozycje (ephemerydy) + komety
    ============================================================ */
-// Kuratorowane komety (elementy ~osculating; a[AU], kąty[st]; tempa pomijalne → 0).
-// Hiperboliczne (e>1) — międzygwiezdne. node=Ω, peri=ϖ (długość perihelium), L≈peri+M0.
+// Elementy orbit komet: Ephemeris.REAL_COMETS (JPL SBDB, z momentem peryhelium) — komety idą po orbitach w czasie.
+// Nieznane id = wyjątek przy starcie (smoke go złapie), nigdy kometa bez orbity.
+function cometEl(id){ const c = Ephemeris.REAL_COMETS.find(x=>x.id===id); if(!c) throw new Error('COMETS: brak elementów orbity dla „'+id+'” w Ephemeris.REAL_COMETS'); return c; }
 const COMETS = [
-  {id:'halley', name:'1P/Halley', pl:'Kometa Halleya', a:17.834,e:0.96714,I:162.26,peri:111.33,node:58.42,L:111.33+38, color:0x9fd6ff,
+  {id:'halley', name:'1P/Halley', pl:'Kometa Halleya', ...cometEl('halley'), color:0x9fd6ff,
    wiki:{lang:'pl', title:'Kometa Halleya'},
    desc:'Najsłynniejsza kometa — widoczna z Ziemi co ~76 lat. Ostatni przelot 1986, następny ok. 2061.',
-   facts:{Typ:'krótkookresowa', Mimośród:'0,967', Perihelium:'0,59 AU', Nachylenie:'162° (wsteczna)', Okres:'~76 lat', Średnica:'~11 km'}},
-  {id:'halebopp', name:'Hale-Bopp', pl:'Hale-Bopp', a:186.0,e:0.995,I:89.4,peri:130.6,node:282.5,L:130.6+0.5, color:0xb8e0ff,
+   facts:{Typ:'krótkookresowa', Mimośród:'0,968', Perihelium:'0,57 AU', Nachylenie:'162° (wsteczna)', Okres:'~76 lat', Średnica:'~11 km'}},
+  {id:'halebopp', name:'Hale-Bopp', pl:'Hale-Bopp', ...cometEl('halebopp'), color:0xb8e0ff,
    wiki:{lang:'pl', title:"Kometa Hale'a-Boppa"},
    desc:'Wielka Kometa 1997 — jedna z najjaśniejszych i najdłużej widocznych komet XX wieku.',
-   facts:{Typ:'długookresowa', Mimośród:'0,995', Perihelium:'0,91 AU', Nachylenie:'89,4°', Okres:'~2500 lat', Średnica:'~60 km'}},
-  {id:'neowise', name:'C/2020 F3 NEOWISE', pl:'NEOWISE', a:358.0,e:0.99921,I:128.9,peri:37.3,node:61.0,L:37.3+0.3, color:0xffe0a0,
+   facts:{Typ:'długookresowa', Mimośród:'0,995', Perihelium:'0,89 AU', Nachylenie:'89,3°', Okres:'~2500 lat', Średnica:'~60 km'}},
+  {id:'neowise', name:'C/2020 F3 NEOWISE', pl:'NEOWISE', ...cometEl('neowise'), color:0xffe0a0,
    wiki:{lang:'en', title:'Comet NEOWISE'},
    desc:'Spektakularna kometa lata 2020 — widoczna gołym okiem o świcie.',
    facts:{Typ:'długookresowa', Mimośród:'0,999', Perihelium:'0,29 AU', Nachylenie:'129°', Okres:'~6800 lat', Średnica:'~5 km'}},
-  {id:'oumuamua', name:'1I/ʻOumuamua', pl:'ʻOumuamua', a:-1.279,e:1.201,I:122.7,peri:241.8,node:24.6,L:241.8+10, color:0xff9f7a,
+  {id:'oumuamua', name:'1I/ʻOumuamua', pl:'ʻOumuamua', ...cometEl('oumuamua'), color:0xff9f7a,
    wiki:{lang:'pl', title:'Oumuamua'},
    desc:'Pierwszy znany obiekt międzygwiezdny (2017) — wydłużony kształt, przyspieszał bez widocznego ogona.',
    facts:{Typ:'międzygwiezdny', Mimośród:'1,20 (hiperboliczna)', Perihelium:'0,26 AU', Nachylenie:'123°', Okres:'— (przelot jednorazowy)', Rozmiar:'~100–1000 m'}},
-  {id:'borisov', name:'2I/Borisov', pl:'2I/Borisov', a:-0.851,e:3.357,I:44.05,peri:209.1,node:308.1,L:209.1+20, color:0xff7a9f,
+  {id:'borisov', name:'2I/Borisov', pl:'2I/Borisov', ...cometEl('borisov'), color:0xff7a9f,
    wiki:{lang:'pl', title:'2I/Borisov'},
    desc:'Pierwsza zaobserwowana kometa międzygwiezdna (2019) — skład podobny do komet Układu Słonecznego.',
    facts:{Typ:'międzygwiezdna', Mimośród:'3,36 (hiperboliczna)', Perihelium:'2,0 AU', Nachylenie:'44°', Okres:'— (przelot jednorazowy)', Średnica:'~0,5 km'}}
@@ -1328,16 +1329,15 @@ function startReality(){
   });
   // komety: tor + marker
   COMETS.forEach(c=>{
-    const pts = Ephemeris.sampleOrbit(c, jd, 256).map(eclToScene);
-    const ph  = Ephemeris.sampleOrbitPhases(c, jd, 256);
+    const arc = { rMax: Ephemeris.COMET_ARC_RMAX_AU };       // hiperbole: łuk aż do komet leżących dziś daleko od Słońca
+    // odcinki ≤ 1 AU: odcinek przecinający płaszczyznę kamery nie rysuje się, więc długi znikał w całości (focus na kometę)
+    const tor = Ephemeris.densifyArc(Ephemeris.sampleOrbit(c, jd, 256, arc), Ephemeris.sampleOrbitPhases(c, jd, 256, arc), 1);
+    const pts = tor.pts.map(eclToScene), ph = tor.ph;
     const line = buildFlowOrbit(pts, ph, c.color, {opacity:0.5});
     line.visible = showOrbits;
     scene.add(line); reality.cometOrbits.push(line);
     const mk = buildCometVisual(c);                 // shaderowa kometa (koma+ogony / skała) — userData.cometId ustawione
     mk.position.copy(eclToScene(Ephemeris.positionAt(c, jd)));
-    if(mk.userData.cometKind === 'gas'){            // kierunek prędkości orbitalnej (stały w sesji) → fizyczne odchylenie ogona pyłowego ku tyłowi
-      mk.userData.velDir = eclToScene(Ephemeris.positionAt(c, jd + 0.05)).sub(eclToScene(Ephemeris.positionAt(c, jd))).normalize();
-    }
     scene.add(mk); reality.cometMarkers.push(mk);
   });
   const d = new Date();
@@ -5771,8 +5771,10 @@ function placeBodiesAt(ms){
   const jd = Ephemeris.julianDate(ms);
   bodies.forEach(b=>{ const el = Ephemeris.REAL_PLANETS.find(p=>p.id===b.data.id);
     if(el) b.group.position.copy(eclToScene(Ephemeris.positionAt(el, jd))); });
-  reality.cometMarkers.forEach(mk=>{ const c = COMETS.find(x=>x.id===mk.userData.cometId);
-    if(c) mk.position.copy(eclToScene(Ephemeris.positionAt(c, jd))); });
+  reality.cometMarkers.forEach(mk=>{ const c = COMETS.find(x=>x.id===mk.userData.cometId); if(!c) return;
+    mk.position.copy(eclToScene(Ephemeris.positionAt(c, jd)));
+    // kierunek prędkości orbitalnej dla zegara sceny → odchylenie ogona pyłowego ku tyłowi (komety odgazowujące)
+    if(mk.userData.cometKind === 'gas') mk.userData.velDir = eclToScene(Ephemeris.positionAt(c, jd + 0.05)).sub(mk.position).normalize(); });
   if(trueDots && trueDots.visible) updateTrueDots();
 }
 
