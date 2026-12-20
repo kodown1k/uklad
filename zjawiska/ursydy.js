@@ -930,8 +930,31 @@
   kroki.forEach(function (k) { var p = POGL[k.klucz]; if (p) k.tPogl = L.zdarzeniaKroku(k)[p[0]] + p[1]; });
 
   /* =====================================================================
-     Źródła (13 pozycji z sekcji „Źródła” artykułu, w tej samej kolejności)
+     Źródła (13 pozycji z sekcji „Źródła” artykułu, w tej samej kolejności) i pozycja o głosie lektora
      ===================================================================== */
+  // Nagrania lektora (zjawiska/lektor/ursydy/, publiczne od zadania 17): głos i jego przypisanie. `atrybucja` = DOSŁOWNIE
+  // pole `attribution` głosu z GET http://192.168.0.207:9002/voices (serwer XTTS, odczyt 20.12.2026) — jedno źródło
+  // tekstu pozycji źródeł niżej; `glos` = głos z czasy.json (pilnuje test rejestru w test/zjawiska-lektor.test.js).
+  var LEKTOR = {
+    glos: 'Gawędziarka',
+    atrybucja: [
+      'Barwa uśredniona z mówców korpusu Multilingual LibriSpeech (CC BY 4.0), nagrania LibriVox.',
+      'Sposób mówienia uśredniony z nagrań Wolnych Lektur (wolnelektury.pl); czytają: Izabela Budzinowska („Puk z Pukowej Górki”, CC BY-SA 4.0), Aneta Todorczuk („Król Maciuś na wyspie bezludnej”, Licence Art Libre 1.3), Katarzyna Faszczewska („Król Maciuś Pierwszy”, Licence Art Libre 1.3), Masza Bogucka („Eneida”, Licence Art Libre 1.3), Paulina Chruściel („Zwierzęta i ludzie w baśniach i legendach dawnej Północy”, CC BY-SA 4.0), Magdalena Gaweł („Nad Niemnem, tom trzeci”, Licence Art Libre 1.3)'
+    ]
+  };
+  // Pozycja o głosie: zdanie o syntezie + każdy wpis atrybucji dosłownie. Odnośnik tylko do adresu, który stoi w samym
+  // tekście atrybucji (domena w nawiasie, np. „(wolnelektury.pl)”) — żadnych adresów dopisanych z pamięci.
+  function zrodloGlosu(lk) {
+    var opis = 'Lektor: synteza mowy XTTS, głos „' + lk.glos + '” zbudowany przez autora strony. ' + lk.atrybucja.join(' ');
+    var linki = [];
+    lk.atrybucja.forEach(function (a) {
+      (a.match(/\(([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\)/g) || []).forEach(function (m) {
+        var dom = m.slice(1, -1);
+        if (!linki.some(function (l) { return l.tekst === dom; })) linki.push({ tekst: dom, url: 'https://' + dom + '/' });
+      });
+    });
+    return linki.length ? { opis: opis, linki: linki } : { opis: opis };
+  }
   function zrodlo(opis, url) { return { opis: opis, linki: [{ tekst: url.replace(/^https:\/\//, '').split('/')[0], url: url }] }; }
   var zrodla = [
     zrodlo('International Meteor Organization, Meteor Shower Calendar 2026', 'https://www.imo.net/files/meteor-shower/cal2026.pdf'),
@@ -946,7 +969,8 @@
     zrodlo('Ryabova i Rendtel 2017, wzór na liczbę widocznych meteorów, MNRAS', 'https://arxiv.org/abs/1712.01516'),
     zrodlo('NASA, „What Is the International Space Station?”', 'https://www.nasa.gov/learning-resources/for-kids-and-students/what-is-the-international-space-station/'),
     zrodlo('Time, „How High Do Planes Fly?”', 'https://time.com/5309905/how-high-do-planes-fly/'),
-    zrodlo('NASA, Basics of Space Flight, rozdział 1', 'https://science.nasa.gov/learn/basics-of-space-flight/chapter1-3/')
+    zrodlo('NASA, Basics of Space Flight, rozdział 1', 'https://science.nasa.gov/learn/basics-of-space-flight/chapter1-3/'),
+    zrodloGlosu(LEKTOR)
   ];
 
   var definicja = {
@@ -954,6 +978,7 @@
     tytul: 'Ursydy: pył komety, która tędy nie przechodzi',
     pochodzenie: 'Na podstawie artykułu „Ursydy: pył komety, która tędy nie przechodzi” (opowiedział Bajarz, 20 grudnia 2026). Liczby pochodzą ze źródeł wymienionych wyżej i z obliczeń, które da się powtórzyć.',
     zrodla: zrodla,
+    lektor: LEKTOR,         // nagrania lektora w zjawiska/lektor/ursydy/ (ZjawiskaLogika.zrodloLektora: źródło na każdym hoście)
     roj: ROJ,
     dane: { niebo: 'geo/sky-data.json' },
     chwila: CHWILA,

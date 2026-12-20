@@ -1,7 +1,7 @@
 'use strict';
 /* Zjawiska naukowe — czysta logika widoku prezentacji (bez DOM/THREE; dual-export jak earth-fx.js).
    - adres: hash `#zjawisko=<id>&krok=N` i zapytanie `?smoke&zjawisko=<id>&krok=N` (oba z hakiem `&lektor=lokalny`),
-     źródło nagrań lektora (`zrodloLektora`) i wersy dla odtwarzacza (`wersyLektora`),
+     źródło nagrań lektora (`zrodloLektora`), adresy plików z wersją (`adresyNagran`) i wersy dla odtwarzacza (`wersyLektora`),
    - przejścia między krokami i mapowanie klawiszy,
    - pomocnicze funkcje czasu/kamery (wygładzanie, pętla, okno),
    - wartości schematów: Ryc. 4 (dwa zachowania pierścienia) i Ryc. 5 (trzy źródła energii),
@@ -76,13 +76,30 @@
     return o;
   }
   // Źródło nagrań lektora filmu zjawiska → { baza: 'zjawiska/lektor/<id>/' } albo null (film bez lektora, zero żądań).
-  // Na razie tylko hak `lektor === 'lokalny'` na hoście lokalnym (nagrania z repo); każdy inny przypadek → null.
+  // o = { id, deklaracja, lektor, host }: `deklaracja` = pole `lektor` definicji ({ glos, atrybucja }) — nagrania są
+  // w publikacji, więc baza na każdym hoście; bez deklaracji tylko hak `lektor === 'lokalny'` na hoście lokalnym
+  // (sondy, nagrania z repo — zachowanie z zadania 16); każdy inny przypadek → null.
   var HOSTY_LOKALNE = ['localhost', '127.0.0.1', '[::1]', '::1'];
+  function _deklaracjaLektora(d) { return !!d && typeof d === 'object' && !Array.isArray(d) && typeof d.glos === 'string' && !!d.glos.trim(); }
   function zrodloLektora(o) {
     o = o || {};
     if (typeof o.id !== 'string' || !ID_RE.test(o.id)) return null;
-    if (o.lektor !== 'lokalny' || HOSTY_LOKALNE.indexOf(o.host) < 0) return null;
+    if (!_deklaracjaLektora(o.deklaracja) && (o.lektor !== 'lokalny' || HOSTY_LOKALNE.indexOf(o.host) < 0)) return null;
     return { baza: 'zjawiska/lektor/' + o.id + '/' };
+  }
+  // Adres pliku nagrania z wersją: funkcja plik → `<baza><plik>?v=<pierwsze 8 znaków plik_sha1 z czasy.json>` (dla
+  // GeologiaLektor.utworz, które przyjmuje katalog albo funkcję adresu). Sieć z pamięcią podręczną (Pages, nginx) po
+  // ponownej syntezie oddałaby stary plik pod nową osią czasu; nowa wersja = nowy adres. Wpis bez plik_sha1, skrót
+  // spoza [0-9a-f] albo krótszy niż 8 znaków, plik spoza czasy.json → adres bez `?v=`.
+  function adresyNagran(baza, czasyJson) {
+    var wersja = {}, wpisy = czasyJson && czasyJson.wersy || {};
+    Object.keys(wpisy).forEach(function (id) {
+      var w = wpisy[id], v = w && typeof w.plik_sha1 === 'string' ? w.plik_sha1.slice(0, 8) : '';
+      if (w && typeof w.plik === 'string' && /^[0-9a-f]{8}$/.test(v)) wersja[w.plik] = v;
+    });
+    return function (plik) {
+      return String(baza || '') + plik + (Object.prototype.hasOwnProperty.call(wersja, plik) ? '?v=' + wersja[plik] : '');
+    };
   }
   function budujHash(id, krok) {
     if (!id) return '#zjawiska';
@@ -848,6 +865,13 @@
     if (!def || typeof def !== 'object') return ['brak definicji'];
     if (!def.id || !ID_RE.test(def.id)) u.push('złe id');
     if (!def.tytul) u.push('brak tytul');
+    // deklaracja nagrań lektora (źródło nagrań w publikacji): { glos: niepusty napis, atrybucja: [niepuste napisy] }
+    if ('lektor' in def && def.lektor !== undefined) {
+      var lk = def.lektor;
+      if (!_deklaracjaLektora(lk)) u.push('lektor: pole glos ma być niepustym napisem (głos nagrań z czasy.json)');
+      if (!lk || !Array.isArray(lk.atrybucja) || !lk.atrybucja.every(function (a) { return typeof a === 'string' && !!a.trim(); }))
+        u.push('lektor: atrybucja ma być tablicą niepustych napisów (pole attribution głosu z GET /voices)');
+    }
     if (!Array.isArray(def.kroki) || !def.kroki.length) { u.push('brak kroków'); return u; }
     def.kroki.forEach(function (k, i) {
       var p = 'krok ' + (i + 1) + ': ';
@@ -896,7 +920,7 @@
   }
 
   var api = {
-    parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash, zrodloLektora: zrodloLektora, wersyLektora: wersyLektora, nieaktualneNagrania: nieaktualneNagrania,
+    parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash, zrodloLektora: zrodloLektora, adresyNagran: adresyNagran, wersyLektora: wersyLektora, nieaktualneNagrania: nieaktualneNagrania,
     ograniczKrok: ograniczKrok, przejscie: przejscie, akcjaKlawisza: akcjaKlawisza,
     uzupelnijKroki: uzupelnijKroki, TYPY_PRZEJSC: TYPY_PRZEJSC, PRZEJSCIA_CIAGLE: CIAGLE, przejscieKroku: przejscieKroku, wersyFilmu: wersyFilmu, idWersu: idWersu, wersyDoNagran: wersyDoNagran, znakiBezWymowy: znakiBezWymowy,
     rozpiszWersy: rozpiszWersy, chwileZdarzen: chwileZdarzen, ujeciaKroku: ujeciaKroku, czescNapisu: czescNapisu, DZWIEK: DZWIEK, wysokoscRozdzialu: wysokoscRozdzialu, tonWindy: tonWindy,

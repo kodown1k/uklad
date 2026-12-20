@@ -1,0 +1,907 @@
+{
+ "glos": "Gawędziarka",
+ "wersy": {
+  "ursydy/atmosfera/1": {
+   "plik": "ursydy_atmosfera_1.mp3",
+   "czas_s": 5.06,
+   "skrot": "a242672f05006cc76a4bd69d73ab737a52fd784b",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "71c740198f41516b2b148c9c62dc4e6753a75724"
+  },
+  "ursydy/atmosfera/2": {
+   "plik": "ursydy_atmosfera_2.mp3",
+   "czas_s": 6.15,
+   "skrot": "ed37be06a96d33f132f9ad91497da65c79504d05",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "96baec392094a5897a7cb3f9ce4280afb776c7f7"
+  },
+  "ursydy/atmosfera/3": {
+   "plik": "ursydy_atmosfera_3.mp3",
+   "czas_s": 5.86,
+   "skrot": "9956d8c310b9481a7d5d2acb29a6fa427bedf920",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "c95f0db35adc0a3b3a7a19a5b9ad603dbd18a43d"
+  },
+  "ursydy/atmosfera/4": {
+   "plik": "ursydy_atmosfera_4.mp3",
+   "czas_s": 6.08,
+   "skrot": "5dc67e7ce8ba258b9eb6bc2237dc133f04f73bd5",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "ef843e4d7d3788c49d318ef7e7932d831e510f81"
+  },
+  "ursydy/atmosfera/5": {
+   "plik": "ursydy_atmosfera_5.mp3",
+   "czas_s": 6.46,
+   "skrot": "ba9c85625c90db217a299c2ce1baacb5e50cec9b",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "d60ad4c75f9c9c7d9b35790dd5a458e74eb94b50"
+  },
+  "ursydy/atmosfera/6": {
+   "plik": "ursydy_atmosfera_6.mp3",
+   "czas_s": 9.64,
+   "skrot": "2509890085ac93c57394e943468dd29260ddc185",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "979dc1142598166fdf2070843b3f49aec7f0c4da"
+  },
+  "ursydy/atmosfera/7": {
+   "plik": "ursydy_atmosfera_7.mp3",
+   "czas_s": 5.59,
+   "skrot": "fbfe795bf43fc5405cc5dbbf36139853bb80080a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "0e3d8c6b13edf832800a1e7f7bfecfc607a3082a"
+  },
+  "ursydy/ile/1": {
+   "plik": "ursydy_ile_1.mp3",
+   "czas_s": 6.17,
+   "skrot": "6d0b9c4ee841885c236019dd9e7742edf385c254",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "cb9650bf07837a3d4c2e565baae9b05b1e4de410"
+  },
+  "ursydy/ile/2": {
+   "plik": "ursydy_ile_2.mp3",
+   "czas_s": 6.39,
+   "skrot": "44e41232e629750b669ec6d8168bd2a037f16039",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "ad282898a6fec58b52a2c5d6d0cd7845e73e98ff"
+  },
+  "ursydy/ile/3": {
+   "plik": "ursydy_ile_3.mp3",
+   "czas_s": 9.27,
+   "skrot": "5847fabb6e8811600a8891f2e06ef36f649b8b24",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "f35790155819200d48d520b609934f0dd05a6f54"
+  },
+  "ursydy/ile/4": {
+   "plik": "ursydy_ile_4.mp3",
+   "czas_s": 5.57,
+   "skrot": "1061ef368d80cb28edf790309efa6f1ac114f696",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "225a1672a8d6e1b8fb5ac8da45f062df39065694"
+  },
+  "ursydy/ile/5": {
+   "plik": "ursydy_ile_5.mp3",
+   "czas_s": 2.75,
+   "skrot": "4214e0fffec5ef6daabc80f115b04a08f499fedd",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "fa120d536b5bbbbfda114eb08541db5c18022269"
+  },
+  "ursydy/ile/6": {
+   "plik": "ursydy_ile_6.mp3",
+   "czas_s": 15.23,
+   "skrot": "fc579656ca51271963b158cbf47f0559275eba0e",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "97a873635ce7d23886040099230531d23ef6055f"
+  },
+  "ursydy/klamra/1": {
+   "plik": "ursydy_klamra_1.mp3",
+   "czas_s": 1.97,
+   "skrot": "e8ce49039ed3eaad76d8d6d9d192ca37f5f42356",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    30,
+    130
+   ],
+   "plik_sha1": "b5fc9f40bb6996e43f4a1eea0a87d74470cd6381"
+  },
+  "ursydy/klamra/2": {
+   "plik": "ursydy_klamra_2.mp3",
+   "czas_s": 4.66,
+   "skrot": "12eb8022c5c06628aa41ec1d382059a76bae85a6",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "5bae29e5c5c2f9013339343e045f2c5bae26b993"
+  },
+  "ursydy/klamra/3": {
+   "plik": "ursydy_klamra_3.mp3",
+   "czas_s": 2.65,
+   "skrot": "8bbf0f716009bbfba1da8eb831056a93b68afa92",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "8c952cf05b89fc15d0c8e913e49fdb1fe1af05f5"
+  },
+  "ursydy/klamra/4": {
+   "plik": "ursydy_klamra_4.mp3",
+   "czas_s": 5.14,
+   "skrot": "769991023902bd9996b0a180d19eee5148103aca",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "173df3724838b86ea49a214284819bee784b73fa"
+  },
+  "ursydy/klamra/5": {
+   "plik": "ursydy_klamra_5.mp3",
+   "czas_s": 4.35,
+   "skrot": "ef9ed1e7f529150ab45f2dda870f7f13f0f64783",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "c48a7d169586dcac7aac7f400c5b4a6bd4261dc9"
+  },
+  "ursydy/klamra/6": {
+   "plik": "ursydy_klamra_6.mp3",
+   "czas_s": 2.82,
+   "skrot": "33d255af0bd7ef7a802ff6615e6c4eadf36c1dce",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "a32ae4cffce26c16a1330c5df77e9d7e4e87ded8"
+  },
+  "ursydy/klamra/7": {
+   "plik": "ursydy_klamra_7.mp3",
+   "czas_s": 10.16,
+   "skrot": "ff6e6a70611f010b83324747f1779e8adb5ac81b",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "6e0c19ed935267927b1c843cd3483fb854fd339a"
+  },
+  "ursydy/ksiezyc/1": {
+   "plik": "ursydy_ksiezyc_1.mp3",
+   "czas_s": 3.92,
+   "skrot": "bc1d46680219eeee8d6cea10038e9d723aa8c3ab",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "150afe8cff8607e74976128f9df357ecb58a0450"
+  },
+  "ursydy/ksiezyc/2": {
+   "plik": "ursydy_ksiezyc_2.mp3",
+   "czas_s": 6.64,
+   "skrot": "4f8e7e82dd9f53056f953e05783a5ce0416d14bc",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "00859276eaa3326dadb4960e0543a2f61bfb2010"
+  },
+  "ursydy/ksiezyc/3": {
+   "plik": "ursydy_ksiezyc_3.mp3",
+   "czas_s": 7.44,
+   "skrot": "295cfcac72c9547932ab3e58269b6834c472fed7",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "c96123abf43af447d122449aa639924bc9d915d6"
+  },
+  "ursydy/ksiezyc/4": {
+   "plik": "ursydy_ksiezyc_4.mp3",
+   "czas_s": 6.6,
+   "skrot": "00a4db9e589bf7b00a2970581738ba9c387cd02c",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "237573b96a1a5dd61259afef7a8cae9240f0745e"
+  },
+  "ursydy/ksiezyc/5": {
+   "plik": "ursydy_ksiezyc_5.mp3",
+   "czas_s": 7.55,
+   "skrot": "77aaaf9fe5b5f25c83dc62435b4da3615c9bd91a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "40a3045003d2008ce48710664500e13883919cf6"
+  },
+  "ursydy/ksiezyc/6": {
+   "plik": "ursydy_ksiezyc_6.mp3",
+   "czas_s": 3.72,
+   "skrot": "10bfef7e8aa949ce72df970e0f0702186230a622",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "ac82740924587887b54ac270b564047d33bf0d72"
+  },
+  "ursydy/ksiezyc/7": {
+   "plik": "ursydy_ksiezyc_7.mp3",
+   "czas_s": 19.35,
+   "skrot": "522ba54ff9004905c202c157ab998a1f00f8d07f",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "4138193472bfaa5f8afac53677da3cd875575900"
+  },
+  "ursydy/laka/1": {
+   "plik": "ursydy_laka_1.mp3",
+   "czas_s": 8.48,
+   "skrot": "36603b692a4f87ea3c22e0b828a11037190d023e",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "ae9c1cbb125e3f766945f2dc953a3fc2ec137f4d"
+  },
+  "ursydy/laka/2": {
+   "plik": "ursydy_laka_2.mp3",
+   "czas_s": 4.54,
+   "skrot": "3cd9421b61157c0b44f2c35dd418ce0ec6229f7c",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "c772879879b2d08ed377693d5a105877e52191c7"
+  },
+  "ursydy/laka/3": {
+   "plik": "ursydy_laka_3.mp3",
+   "czas_s": 9.03,
+   "skrot": "5d321d2f606eca013e86be6d462cb033c8ee89ae",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "f23e0952361efbbb731f5f1d70d7fe4686cb6ff7"
+  },
+  "ursydy/laka/4": {
+   "plik": "ursydy_laka_4.mp3",
+   "czas_s": 4.81,
+   "skrot": "6c09d6f70a67ed145be97fb5fd0f8a44c66c4577",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "934b8d39d0581703d4f7facd3427dcba13c1f043"
+  },
+  "ursydy/laka/5": {
+   "plik": "ursydy_laka_5.mp3",
+   "czas_s": 3.54,
+   "skrot": "588aa14f58754d8ae2d071b14a70934578edae34",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "a128989df1f108f8f88da145848f8de3065ab845"
+  },
+  "ursydy/laka/6": {
+   "plik": "ursydy_laka_6.mp3",
+   "czas_s": 6.7,
+   "skrot": "caa0b51f6ce52be7c3ccdac36ee1ec51c3d829d1",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "f82f133eb8a3638998a7b37f492fd35aeb2cda38"
+  },
+  "ursydy/laka/7": {
+   "plik": "ursydy_laka_7.mp3",
+   "czas_s": 4.18,
+   "skrot": "d693849183b762e81a2d81b6c09d5b89c9e936bb",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "33908674a94edca0df09e5bedd74a8679fea81e7"
+  },
+  "ursydy/orbita/1": {
+   "plik": "ursydy_orbita_1.mp3",
+   "czas_s": 7.01,
+   "skrot": "7c5f6545efb5cd58bee3fc4ec42404d951ea6293",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "9dff5f9dd9e7b5e3ce601237e9bc5c9f56852211"
+  },
+  "ursydy/orbita/2": {
+   "plik": "ursydy_orbita_2.mp3",
+   "czas_s": 6.34,
+   "skrot": "6388e8bd900c448d9dd1a87075e0a76ddd8d290e",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    20,
+    120
+   ],
+   "plik_sha1": "d84ec78738317056673bbc6d9dcc0df93e931ac7"
+  },
+  "ursydy/orbita/3": {
+   "plik": "ursydy_orbita_3.mp3",
+   "czas_s": 5.89,
+   "skrot": "e27e57a3e7ac319538def65b5ebf0038147a0216",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "a3575caa1adf78992048d7bfeb01d59284a3639e"
+  },
+  "ursydy/orbita/4": {
+   "plik": "ursydy_orbita_4.mp3",
+   "czas_s": 5.65,
+   "skrot": "bc334b5b1e55d36ea680dbd0fba6dffd10cbf1ca",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "c3bd24fb44f3ee95b9d3ae014062384e84efe417"
+  },
+  "ursydy/orbita/5": {
+   "plik": "ursydy_orbita_5.mp3",
+   "czas_s": 6.02,
+   "skrot": "21b3b520f5f0f05f92d05512e30d4e5ad98460d7",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "45b095ab5a2d26be703503aa0640472cd1e09004"
+  },
+  "ursydy/orbita/6": {
+   "plik": "ursydy_orbita_6.mp3",
+   "czas_s": 4.38,
+   "skrot": "8726ffa266db3d9967d27ccdd4c84ac5ed9881b1",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "439a8e0d2f48d08271b71235b2ae9005fb07c1c1"
+  },
+  "ursydy/orbita/7": {
+   "plik": "ursydy_orbita_7.mp3",
+   "czas_s": 3.76,
+   "skrot": "25c46e201e43629c2e26dd43dec286ab67150c07",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "6fb6aeed53cac5e0ab9a8e7389a0cd3decfbd361"
+  },
+  "ursydy/skad/1": {
+   "plik": "ursydy_skad_1.mp3",
+   "czas_s": 8.68,
+   "skrot": "3ae936f26c7d637e0f6e65682b5a61fb91c3733e",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "65ed9b3699de53fb3d89365449725940d4d3d25d"
+  },
+  "ursydy/skad/2": {
+   "plik": "ursydy_skad_2.mp3",
+   "czas_s": 2.91,
+   "skrot": "9590cbea0f92923f473339ef78df7727f173b1ee",
+   "rms_db": -20.42,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "93f11ad7cc7e55721cd93a22a95acdcbfdb3d885"
+  },
+  "ursydy/skad/3": {
+   "plik": "ursydy_skad_3.mp3",
+   "czas_s": 7.93,
+   "skrot": "fbce9ea7b2ac4de5aab251e9b5a52d502eb21b12",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "f5ceb3f17bbfaaff48d2d5d78ebc88d7e84cad12"
+  },
+  "ursydy/skad/4": {
+   "plik": "ursydy_skad_4.mp3",
+   "czas_s": 3.68,
+   "skrot": "30e088e9a47551759c2a2207a0397cbfd3840984",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "e604fac445f7e1755b9fcf402dd725e3cff84104"
+  },
+  "ursydy/skad/5": {
+   "plik": "ursydy_skad_5.mp3",
+   "czas_s": 7.87,
+   "skrot": "146657d4769f5e93a0823211fac3cee414fc584e",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "0e1d5f1b74c6214c49bd1e95d3c44a9c256997d4"
+  },
+  "ursydy/skad/6": {
+   "plik": "ursydy_skad_6.mp3",
+   "czas_s": 2.14,
+   "skrot": "b61281176f38453ab38aacc5a8550a470df74af4",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "ed02fec56a89ddf428320dd271c2c980a4ff32f6"
+  },
+  "ursydy/skad/7": {
+   "plik": "ursydy_skad_7.mp3",
+   "czas_s": 5.78,
+   "skrot": "ecc15171982a195b8ea7418c5a193fe6782d4ea6",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "5ecf31ee05990a1d49408d1059da4656d81b402a"
+  },
+  "ursydy/struga/1": {
+   "plik": "ursydy_struga_1.mp3",
+   "czas_s": 6.47,
+   "skrot": "ff591b823c269d43f64ec1ff26b82c7654d9b16a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "ffcb4804ee588acc6cd632868f5fbc2d268bed80"
+  },
+  "ursydy/struga/2": {
+   "plik": "ursydy_struga_2.mp3",
+   "czas_s": 6.87,
+   "skrot": "d7282cf8ccf9f9f3c60f8de1a6d2fc557ca93f0d",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "c20fb7dc5de79d606f57165311fa99a82a52bb45"
+  },
+  "ursydy/struga/3": {
+   "plik": "ursydy_struga_3.mp3",
+   "czas_s": 5.81,
+   "skrot": "cc6306def6f973595f9890d89154f7239c0915a3",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "7e6810d077559fb7f4a6c46aa24f5d919c298cff"
+  },
+  "ursydy/struga/4": {
+   "plik": "ursydy_struga_4.mp3",
+   "czas_s": 5.49,
+   "skrot": "0ac7e749c0290c79cf198315f1f2d40479b2ef72",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "7d0636820734da5d20dbac033b86a86ebb485242"
+  },
+  "ursydy/struga/5": {
+   "plik": "ursydy_struga_5.mp3",
+   "czas_s": 7.15,
+   "skrot": "502050c5110837aa519191ea892bb2b02eac35fb",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "70107eed5ed2dcf14b6a457b6fab043538857122"
+  },
+  "ursydy/struga/6": {
+   "plik": "ursydy_struga_6.mp3",
+   "czas_s": 5.92,
+   "skrot": "e1ac28ff370e886e06ad15af4bfb895216220ddf",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "4bce26b30aea1c8616f64678eb585c2551033472"
+  },
+  "ursydy/struga/7": {
+   "plik": "ursydy_struga_7.mp3",
+   "czas_s": 1.84,
+   "skrot": "f71e739fadb2f7be079cf638dc4e1652e3608723",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    40,
+    130
+   ],
+   "plik_sha1": "29647b25220e4f638af3a09c78a992ad68f0e132"
+  },
+  "ursydy/stulecia/1": {
+   "plik": "ursydy_stulecia_1.mp3",
+   "czas_s": 6.82,
+   "skrot": "a7af388b4fafd7a9143c7a32fafa135b3df20b72",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "8e8aba57b90691827ff6ecb1a6cfe9ccc583d482"
+  },
+  "ursydy/stulecia/2": {
+   "plik": "ursydy_stulecia_2.mp3",
+   "czas_s": 6.69,
+   "skrot": "37e9c18e0a48f096d79038f77cb08f9b71e5ab6f",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "4100289e8a8f5e593758b5673a501846d616fa0b"
+  },
+  "ursydy/stulecia/3": {
+   "plik": "ursydy_stulecia_3.mp3",
+   "czas_s": 6.77,
+   "skrot": "41646bdd1741304c095ba9ae0a59c9cd346bf5bf",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "97c97aa00ed988b3b616eaef17b15e0adba51a45"
+  },
+  "ursydy/stulecia/4": {
+   "plik": "ursydy_stulecia_4.mp3",
+   "czas_s": 5.62,
+   "skrot": "64e9a437e7dd426d58651674bd092484e2e1e8ad",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "ee5417f5d7b3a2d38fb5876862422e8831d5f645"
+  },
+  "ursydy/stulecia/5": {
+   "plik": "ursydy_stulecia_5.mp3",
+   "czas_s": 7.59,
+   "skrot": "63225c473e2739fe3e6b55a03d10f7be34a92ffe",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "4e6dd18faf42f5816395a62e1682be6626b7920f"
+  },
+  "ursydy/stulecia/6": {
+   "plik": "ursydy_stulecia_6.mp3",
+   "czas_s": 9.85,
+   "skrot": "ce1ccca71087794e8d3aa8cbf984576144b06937",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "1a3bef65a81dbece39c491c2edd0095ed5341c70"
+  },
+  "ursydy/stulecia/7": {
+   "plik": "ursydy_stulecia_7.mp3",
+   "czas_s": 9.8,
+   "skrot": "f486a48ccfba8c9e4fc311690eafcad92b8cc8f3",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "4fd9439da9886ea0b334ce06b45071bbcd51c4cc"
+  },
+  "ursydy/tuz-obok/1": {
+   "plik": "ursydy_tuz-obok_1.mp3",
+   "czas_s": 5.69,
+   "skrot": "4ed5e439c746b8f3bb222a06b4374fded64e498c",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "5d54963af120b3990e21fafce9ff18c7c6d12f2c"
+  },
+  "ursydy/tuz-obok/2": {
+   "plik": "ursydy_tuz-obok_2.mp3",
+   "czas_s": 2.31,
+   "skrot": "80432ecbb18ac87a91a4a71f6bc8b0e132e7af50",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "3e22208b2cb3388f1d72d0c9fc218312dcda5ac7"
+  },
+  "ursydy/tuz-obok/3": {
+   "plik": "ursydy_tuz-obok_3.mp3",
+   "czas_s": 7.61,
+   "skrot": "12c40873885651c7bf1e6fdb8efe5adb0d9a2a63",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "236f6e29119d08018d9b1ae0b995e9d6ec8aff54"
+  },
+  "ursydy/tuz-obok/4": {
+   "plik": "ursydy_tuz-obok_4.mp3",
+   "czas_s": 4.57,
+   "skrot": "02e85798034c2e7b1710834158a52ecfa77c7efa",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "0590f07546b7bbeb5d47d26dec20fd938724f15b"
+  },
+  "ursydy/tuz-obok/5": {
+   "plik": "ursydy_tuz-obok_5.mp3",
+   "czas_s": 2.55,
+   "skrot": "07beb36c0454b7c2a7d3e8f84d9640ab283a11a6",
+   "rms_db": -20.46,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "0f68b6a13dbcb1b5f8e2e26aee854eee8c38265e"
+  },
+  "ursydy/tuz-obok/6": {
+   "plik": "ursydy_tuz-obok_6.mp3",
+   "czas_s": 1.47,
+   "skrot": "afd2fd673ca494fc98b75169ca36f50c9442b0a7",
+   "rms_db": -20.46,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "7f30bce96aa4a1cbf4631ba1d2089a9fad2ab2fe"
+  },
+  "ursydy/tuz-obok/7": {
+   "plik": "ursydy_tuz-obok_7.mp3",
+   "czas_s": 4.86,
+   "skrot": "7b0e38fe3f421d874be793fede98321b510de323",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "c630075208be90b025d12ce2761d815ba12d6cb2"
+  },
+  "ursydy/wstecz/1": {
+   "plik": "ursydy_wstecz_1.mp3",
+   "czas_s": 5.83,
+   "skrot": "eec87a1c5383e87085ddf3e22e969e1c21adcd35",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    50,
+    130
+   ],
+   "plik_sha1": "791c0f6d2946973f1b82b4d2dd067d8ba78b66b6"
+  },
+  "ursydy/wstecz/2": {
+   "plik": "ursydy_wstecz_2.mp3",
+   "czas_s": 8.17,
+   "skrot": "caf6b561857dff68d59910ba3fb465917dbec6e7",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "5c3c1e7d3b6e9f9460fd1c7bb62bfa874d4db558"
+  },
+  "ursydy/wstecz/3": {
+   "plik": "ursydy_wstecz_3.mp3",
+   "czas_s": 5.49,
+   "skrot": "31df6d5c5c6e854ebffb904aa91e9a40d0ed0d22",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "27fb21fb84fa2218c3d269a1fd5fc5e3ce8b1cd8"
+  },
+  "ursydy/wstecz/4": {
+   "plik": "ursydy_wstecz_4.mp3",
+   "czas_s": 2.75,
+   "skrot": "612655ac3e0d5c7e5d1107f70a0555c2b2571880",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "0bcd6c156435bf057a7a54d98cb453e23d892c6b"
+  },
+  "ursydy/wstecz/5": {
+   "plik": "ursydy_wstecz_5.mp3",
+   "czas_s": 6.32,
+   "skrot": "8a783c02e474f899752c90d771008a9e70e15476",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "bc760d80164ca8c04dd59bbafb78928aed061e7f"
+  },
+  "ursydy/wstecz/6": {
+   "plik": "ursydy_wstecz_6.mp3",
+   "czas_s": 7.26,
+   "skrot": "3df00df833abad9f6b780041e6607a55acc71b60",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "400a3a098f179a87681a5110d8b2845a933305cb"
+  },
+  "ursydy/ziarenko/1": {
+   "plik": "ursydy_ziarenko_1.mp3",
+   "czas_s": 6.81,
+   "skrot": "3af7b15ca572760af717e8cb3655fc638a761943",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "023069044cff6f8110e7277e466adb6a3aa35a4a"
+  },
+  "ursydy/ziarenko/2": {
+   "plik": "ursydy_ziarenko_2.mp3",
+   "czas_s": 5.73,
+   "skrot": "ff7892202497498e4d6fa4b899124235e4cad301",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "292fccc899d8c950906211106a509f53ea1ff783"
+  },
+  "ursydy/ziarenko/3": {
+   "plik": "ursydy_ziarenko_3.mp3",
+   "czas_s": 6.82,
+   "skrot": "35d327867ac7086bd69f745949bafc17c8364f05",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "ee49a013f9aea5a7e0d88fce7dad29585c56a182"
+  },
+  "ursydy/ziarenko/4": {
+   "plik": "ursydy_ziarenko_4.mp3",
+   "czas_s": 2.89,
+   "skrot": "e537a4a83b6ea54c99c9e90bb554812a76c8002c",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "5dac207fbe76bee8529062796154900d89937a53"
+  },
+  "ursydy/ziarenko/5": {
+   "plik": "ursydy_ziarenko_5.mp3",
+   "czas_s": 7.5,
+   "skrot": "0bb7c69e586157db53ee8400c71932fb2f741767",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "b0300d329e3fe320e6257c5053aa2ab537af02ec"
+  },
+  "ursydy/ziarenko/6": {
+   "plik": "ursydy_ziarenko_6.mp3",
+   "czas_s": 6.57,
+   "skrot": "b14f03c8cf0d268472002b4735b4213f46045eb0",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "d9f8f5cde4b74103ee5bb97732f552ffe12ca919"
+  },
+  "ursydy/ziarenko/7": {
+   "plik": "ursydy_ziarenko_7.mp3",
+   "czas_s": 6.18,
+   "skrot": "ed8b90f7fdaf04fef61bde72fc3955581a56f3eb",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "70fc758473b6399db775b4244d1a7b38a5822d76"
+  }
+ }
+}

@@ -11,8 +11,10 @@
        do zwykłego renderu, gdy pass się nie zbuduje,
      - seans = film (spacja = pauza), pełny ekran (`F`), dźwięk (domyślnie wyłączony): w filmie silnik `dzwiek.js`
        sterowany mikserem z logika.js i akcentami scen (zegar filmu idzie za currentTime), w krokach dron,
-     - lektor filmu: nagrania wersów z `zjawiska/lektor/<id>/` (źródło: `ZjawiskaLogika.zrodloLektora` — na razie tylko
-       hak `&lektor=lokalny` na localhost; bez źródła film jak dawniej, zero żądań). Ze źródłem: przy otwarciu zjawiska
+     - lektor filmu: nagrania wersów z `zjawiska/lektor/<id>/` (źródło: `ZjawiskaLogika.zrodloLektora` — definicja
+       z polem `lektor` na każdym hoście, bez niego tylko hak `&lektor=lokalny` na localhost; bez źródła film jak dawniej,
+       zero żądań). Adres pliku nagrania niesie wersję (`ZjawiskaLogika.adresyNagran`: `?v=` z plik_sha1 czasy.json),
+       więc pamięć podręczna sieci nie odda starego nagrania pod nową osią czasu. Ze źródłem: przy otwarciu zjawiska
        raz `geologia/lektor.js` (widok zjawisk nie dokłada drugiego znacznika; gdy wstawiła go już Geologia — czeka na
        jej) i `czasy.json` (GeologiaLektor.pobierzCzasy) — oba w jednym terminie 4 s; film powstaje dopiero po
        rozstrzygnięciu pobrania (karta startu z napisem „Wczytuję lektora…”, silnik dźwięku już w geście), na osi
@@ -26,7 +28,7 @@
        currentTime + WYPRZEDZENIE, zegar filmu z currentTime) po utworzeniu, przewinięciu, wznowieniu, powrocie karty
        i zmianie mistrza zegara, a także gdy zegar filmu przyciął skok mistrza (rozjazd > 0,1 s), `przygotuj`
        bieżącego kroku na starcie i po przewinięciu, następnego przy 30% bieżącego; `zwolnij()` przed `silnik.zamknij()`.
-       Smoke z hakiem: oś z nagrań bez odtwarzacza i bez AudioContext (marker po zbudowaniu osi). Tryb kroków bez lektora.
+       Smoke ze źródłem (deklaracja albo hak): oś z nagrań bez odtwarzacza i bez AudioContext (marker po zbudowaniu osi). Tryb kroków bez lektora.
        Stan: `Zjawiska.stan().film.lektor` → { stan, grajace, poziom, roznica } albo null (bez odtwarzacza; roznica =
        zegar odtwarzacza − film.t [s], null bez zegara, np. w pauzie); `Zjawiska.stan().lektor` → { stan } albo null —
        czy odtwarzacz istnieje, niezależnie od filmu (zwolnienie po wyjściu).
@@ -34,7 +36,9 @@
    WŁASNY renderer, scena i kamera na własnym <canvas> — nic nie trafia do sceny solar.js.
    Gdy `Zjawiska.aktywny === true`, pętla `animate` w solar.js nie renderuje (strażnik na jej początku).
 
-   Kontrakt pliku zjawiska: `Zjawiska.rejestruj({ id, tytul, zrodla, pochodzenie, zestawy, kroki, dane? })`
+   Kontrakt pliku zjawiska: `Zjawiska.rejestruj({ id, tytul, zrodla, pochodzenie, zestawy, kroki, dane?, lektor? })`
+     lektor = { glos, atrybucja[] } — deklaracja nagrań w zjawiska/lektor/<id>/ (czasy.json + MP3, publiczne; test rejestru
+       pilnuje, że pole ⇔ czasy.json i głos się zgadza); `zrodla` ma wtedy pozycję o głosie z dosłowną atrybucją.
      dane = { nazwa: 'ścieżka.json' } — pliki JSON pobierane po rejestracji, ZANIM zjawisko się otworzy (ładowanie czeka
        na nie); zestawy i kroki dostają je jako `ctx.dane.<nazwa>` (adres z tym samym dopiskiem wersji co dane Układu,
        `APP_VER` z solar.js). Nieudane pobranie = odrzucenie ładowania i błąd konsoli `Zjawiska: …`, nigdy puste dane.
@@ -836,7 +840,7 @@
   var TERMIN_LEKTORA = 4000;                   // [ms] jeden termin na skrypt odtwarzacza i obie próby czasy.json
   var UDZIAL_PIERWSZEJ = 0.625;                // pierwsza próba czasy.json: 5/8 czasu, który został (ponowienie: reszta)
   var skryptLektora = null;
-  function zrodloLektora(id) { return L.zrodloLektora({ id: id, lektor: hakLektora, host: location.hostname }); }
+  function zrodloLektora(def) { return L.zrodloLektora({ id: def.id, deklaracja: def.lektor, lektor: hakLektora, host: location.hostname }); }
   // geologia/lektor.js: gotowy GeologiaLektor, znacznik wstawiony już przez Geologię (czekamy na jego `load`) albo
   // jeden nowy — widok zjawisk nie dokłada drugiego znacznika; `limit_ms` = czas, który został z TERMIN_LEKTORA.
   // Wspólny termin: loader Geologii (geologia/ladowanie.js) wstawia swój bez sprawdzania,
@@ -859,7 +863,7 @@
   // czasy.json zjawiska — raz na otwarcie zjawiska (wołane przy wejściu w zjawisko i przy starcie filmu); bez źródła null.
   // Obietnica zawsze się spełnia: wynik { baza, czasyJson, czasy } albo null (film bez lektora, jedno ostrzeżenie).
   function daneLektora(def) {
-    var zr = zrodloLektora(def.id);
+    var zr = zrodloLektora(def);
     if (!zr) return null;
     if (lektor && lektor.id === def.id) return lektor.obietnica;
     var d = lektor = { id: def.id, baza: zr.baza, wynik: undefined }, termin = performance.now() + TERMIN_LEKTORA;
@@ -914,7 +918,7 @@
   function utworzOdtwarzacz() {
     if (!window.GeologiaLektor || !silnik.wejscie) return;
     var n = film.nagrania;
-    odtw = window.GeologiaLektor.utworz(n.baza, n.czasyJson, silnik.ctx, { wyjscie: silnik.wejscie });
+    odtw = window.GeologiaLektor.utworz(L.adresyNagran(n.baza, n.czasyJson), n.czasyJson, silnik.ctx, { wyjscie: silnik.wejscie });
     kotwiczLektor();
     odtwKrok = -1;
     odtw.przygotuj(idsLektora(L.lokalizujFilm(film.os, film.t).i));
