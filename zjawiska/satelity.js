@@ -362,16 +362,7 @@
     // linia lasu i trawa jako sylwetki, satelita sunący po wielkim kole i gasnący w cieniu Ziemi, mrugający samolot.
     laka: function (c) {
       var T = c.THREE, g = new T.Group(), los = c.generator(1958);
-      var uniN = { uHoryzont: { value: c.kolor('zloto') }, uLak: { value: c.kolor('lak') }, uZenit: { value: c.kolor('granat-tlo') }, uNoc: { value: c.kolor('pustka') } };
-      g.add(new T.Mesh(new T.SphereGeometry(240, 48, 32), new T.ShaderMaterial({ uniforms: uniN, side: T.BackSide, depthWrite: false,
-        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: [
-          'uniform vec3 uHoryzont; uniform vec3 uLak; uniform vec3 uZenit; uniform vec3 uNoc; varying vec3 vP;',
-          'void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);',
-          '  float zach = pow(max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), vec3(1.0, 0.0, 0.0)), 0.0), 2.5);',
-          '  vec3 k = mix(uZenit * 1.35, uNoc + uZenit * 0.25, smoothstep(0.05, 0.9, e));',
-          '  k += uLak * zach * exp(-e * 9.0) * 0.55 + uHoryzont * zach * exp(-e * 22.0) * 0.6 + uZenit * exp(-e * 5.0) * 0.5;',
-          '  gl_FragColor = vec4(k, 1.0); }'].join('\n') })));
+      g.add(R.kopulaNieba(c, { r: 240, poswiata: [1, 0, 0], barwy: { horyzont: 'zloto', lak: 'lak', zenit: 'granat-tlo', noc: 'pustka' } }));
       // gwiazdy nieba: tylko górna półkula, słabsze nad zachodem
       var n = 900, pp = new Float32Array(n * 3), kk = new Float32Array(n * 3), zar = c.kolor('atrament');
       for (var i = 0; i < n; i++) {
@@ -385,33 +376,12 @@
       gw.frustumCulled = false; g.add(gw);
       // ziemia i linia lasu (sylwetki)
       var grunt = new T.Mesh(new T.CircleGeometry(235, 64), mat(c, 'papier')); grunt.rotation.x = -Math.PI / 2; g.add(grunt);
-      var NL = 360, las = [], idx = [];
-      for (var k = 0; k <= NL; k++) {
-        var a = k / NL * TAU, h = 4 + 5 * Math.pow(Math.abs(Math.sin(a * 3.1) * Math.sin(a * 7.7 + 1)), 0.6) + 2.2 * los() * (k % 2);
-        las.push(150 * Math.cos(a), -0.5, 150 * Math.sin(a), 150 * Math.cos(a), h, 150 * Math.sin(a));
-        if (k < NL) { var b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
-      }
-      var gl = new T.BufferGeometry(); gl.setAttribute('position', new T.BufferAttribute(new Float32Array(las), 3)); gl.setIndex(idx);
-      g.add(new T.Mesh(gl, mat(c, 'pustka', { side: T.DoubleSide })));
+      g.add(R.liniaLasu(c, { r: 150, los: los, material: mat(c, 'pustka', { side: T.DoubleSide }) }));
       // trawa: cienkie źdźbła przed człowiekiem (sylwetki), lekko kołysane w shaderze
-      var NT = 1400, tr = new Float32Array(NT * 9), kol = new Float32Array(NT * 3);
-      for (var s = 0; s < NT; s++) {
-        var rr = 0.7 + Math.pow(los(), 0.7) * 9, aa = -Math.PI / 2 + (los() - 0.5) * 2.4, x0 = rr * Math.cos(aa), z0 = rr * Math.sin(aa);
-        var hh = 0.25 + los() * 0.55, sz = 0.012 + los() * 0.02, nx = Math.cos(aa + Math.PI / 2) * sz, nz = Math.sin(aa + Math.PI / 2) * sz, pochyl = (los() - 0.5) * 0.25;
-        tr.set([x0 - nx, 0, z0 - nz, x0 + nx, 0, z0 + nz, x0 + pochyl, hh, z0 + pochyl * 0.5], s * 9);
-        kol[s * 3] = los();
-      }
-      var gt = new T.BufferGeometry(); gt.setAttribute('position', new T.BufferAttribute(tr, 3));
-      var uniT = { uCzas: { value: 0 }, uKolor: { value: c.kolor('pustka') } };
-      g.add(new T.Mesh(gt, new T.ShaderMaterial({ uniforms: uniT, side: T.DoubleSide,
-        vertexShader: 'uniform float uCzas; void main(){ vec3 p = position; p.x += sin(uCzas * 1.3 + p.z * 0.9 + p.x * 0.4) * 0.05 * p.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
-        fragmentShader: 'uniform vec3 uKolor; void main(){ gl_FragColor = vec4(uKolor + vec3(0.012, 0.014, 0.02), 1.0); }' })));
+      var tra = R.trawa(c, { los: los, kierunek: -Math.PI / 2, rozrzut: 2.4, n: 1400, material: mat(c, 'pustka') }), uniT = tra.uniformy;
+      g.add(tra.siatka);
       // człowiek na łące (sylwetka, widoczna tylko w ujęciu zza ramienia)
-      var czlowiek = new T.Group();
-      var cialo = new T.Mesh(new T.CylinderGeometry(0.2, 0.15, 1.05, 16), mat(c, 'pustka')); cialo.position.y = 0.95; czlowiek.add(cialo);
-      var barki = new T.Mesh(new T.SphereGeometry(0.21, 16, 10), mat(c, 'pustka')); barki.scale.set(1.15, 0.5, 0.8); barki.position.y = 1.44; czlowiek.add(barki);
-      var glowa = new T.Mesh(new T.SphereGeometry(0.12, 16, 12), mat(c, 'pustka')); glowa.position.set(0, 1.66, -0.04); czlowiek.add(glowa);
-      [-0.09, 0.09].forEach(function (x) { var n2 = new T.Mesh(new T.CylinderGeometry(0.07, 0.06, 0.5, 10), mat(c, 'pustka')); n2.position.set(x, 0.25, 0); czlowiek.add(n2); });
+      var czlowiek = R.czlowiek(c, { material: mat(c, 'pustka') });
       g.add(czlowiek);
       // satelita: wielkie koło przez zachodni i wschodni horyzont, najwyżej 50° nad południem (−z)
       var R0 = 222, E1 = [1, 0, 0], E2 = [0, Math.sin(50 * Math.PI / 180), -Math.cos(50 * Math.PI / 180)];
