@@ -8,6 +8,9 @@
    w chwili sceny 22.12.2026 22:10 UTC (23:10 czasu polskiego, noc maksimum). Łąka północna przy pełni: Księżyc za
    plecami widza (z MoonEphem), szron jasny, cień człowieka na północ. Smuga leci w tempie 1:1 (`czas` z
    ZjawiskaRoje.smugi); przyspieszane jest tylko czekanie. Sceny budują `ZjawiskaScenyRoju` z wpisu roju.
+   Przekrój atmosfery (kroki „atmosfera” i „ziarenko”): wysokości z ZjawiskaRoje.ATMOSFERA w jednej skali pionowej,
+   tory równoległe do radiantu tej chwili; to samo niebo (zestaw `gwiazdy`, w nieskończoności) w moście z łąki,
+   z boku przekroju i spod torów, gdzie tory zbiegają się w radiancie.
 
    Plik dual-export: w node zwraca samą definicję (dane kroków; THREE i DOM tylko w `zestawy`/`zbuduj`); w przeglądarce
    rejestruje się w `Zjawiska`. Hak `?smoke&zjawisko=ursydy&krok=N` pokazuje deterministyczny kadr w chwili `tPogl`. */
@@ -18,6 +21,8 @@
   var Eph = wNode ? require('../ephemeris.js') : root.Ephemeris;
   var Sky = wNode ? require('../sky-math.js') : root.SkyMath;
   var Ksiezyc = wNode ? require('../moon-ephem.js') : root.MoonEphem;
+  // sceny roju: czyste rachunki (przekrój atmosfery) w node i w przeglądarce, budowa scen tylko w przeglądarce
+  var SR = wNode ? require('./sceny-roju.js') : root.ZjawiskaScenyRoju;
   function Sceny() { return root.ZjawiskaScenyRoju; }     // tylko w przeglądarce (znacznik po zjawiska/rysunek.js)
   function Rys() { return root.ZjawiskaRysunek; }
 
@@ -44,6 +49,13 @@
   var PATRZY = 0;               // azymut kadru łąki [°, SkyMath]: północ, w stronę radiantu nad lasem
   function roj() { return Roje.roj(ROJ); }
   var RADIANT = Roje.wysokoscRadiantu(roj(), CHWILA.jd, CHWILA.lat, CHWILA.lon);
+  // Przekrój atmosfery (kroki „atmosfera” i „ziarenko”): obserwator w początku układu, tory wzdłuż radiantu tej chwili.
+  var WAR_ATM = { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd };
+  var PRZEKROJ = SR.przekrojAtmosfery(roj(), WAR_ATM);
+  var KLATKI_NA_SEKUNDE = 60;   // „jednej klatki filmu, jednej sześćdziesiątej sekundy” (artykuł {#ziarenko})
+  // tor ok. 32° nad radiantem: smuga 1:1 ma tam 9,4°/s (specyfikacja: 6–11°/s; bliżej radiantu smugi są wolniejsze)
+  var TOR_SMUGI = 8, SMUGA_CZAS = 0.9;   // czas lotu smugi 1:1 [s]
+  function smugaZiarenka() { return SR.smugaNaTorze(PRZEKROJ, TOR_SMUGI, { v: roj().kalendarz.v, czas: SMUGA_CZAS }); }
 
   /* =====================================================================
      Rachunki kroków (czyste: bez THREE)
@@ -90,8 +102,14 @@
     var k = { radiantAlt: RADIANT.alt, naGodzine: tempa, sekundNaSmugeWybuchu: 3600 / tempa.wybuch,
       mnoznikIle: Math.floor(SREDNIO_NA_SEKUNDE * 3600 / tempa.wybuch),
       nakladka: { liczba: n.liczba, godziny: n.godziny, war: Object.assign({}, WAR_NAKLADKI) } };
+    var A = Roje.ATMOSFERA;
+    k.atmosfera = { samolotKm: A.samolotKm, blyskKm: A.blyskKm.slice(), stacjaKm: A.stacjaKm };
+    k.predkosc = roj().kalendarz.v;                                   // km/s, kalendarz IMO
+    k.metrowNaKlatke = k.predkosc * 1000 / KLATKI_NA_SEKUNDE;
     k.kadr = { radiantAlt: Math.round(k.radiantAlt), sekundNaSmugeWybuchu: Math.round(k.sekundNaSmugeWybuchu),
-      naGodzine: { ciemne: Math.round(tempa.ciemne), pelnia: Math.round(tempa.pelnia), wybuch: Math.round(tempa.wybuch) } };
+      naGodzine: { ciemne: Math.round(tempa.ciemne), pelnia: Math.round(tempa.pelnia), wybuch: Math.round(tempa.wybuch) },
+      atmosfera: { samolotKm: Math.round(A.samolotKm), blyskKm: A.blyskKm.map(Math.round), stacjaKm: Math.round(A.stacjaKm) },
+      predkosc: Math.round(k.predkosc), metrowNaKlatke: Math.round(k.metrowNaKlatke) };
     return k;
   }
   // Napisy plakietek z liczb kadru (czyste; widok dokłada zegar).
@@ -102,7 +120,11 @@
       return NIEBA[niebo] + '\n' + smug(K.kadr.naGodzine[niebo]) + ' na godzinę' +
         (niebo === 'wybuch' ? ', jedna co ' + K.kadr.sekundNaSmugeWybuchu + ' s' : '') + '\nczekanie przyspieszone ×' + K.mnoznikIle;
     },
-    radiant: function (K) { return 'radiant · ' + K.kadr.radiantAlt + '° nad horyzontem'; }
+    radiant: function (K) { return 'radiant · ' + K.kadr.radiantAlt + '° nad horyzontem'; },
+    samolot: function (K) { return 'samolot · ' + K.kadr.atmosfera.samolotKm + ' km'; },
+    stacja: function (K) { return 'stacja kosmiczna · ' + K.kadr.atmosfera.stacjaKm + ' km'; },
+    pas: function (K) { return 'tu świecą meteory\n' + K.kadr.atmosfera.blyskKm[0] + '–' + K.kadr.atmosfera.blyskKm[1] + ' km nad ziemią'; },
+    ziarenko: function (K) { return K.kadr.predkosc + ' km/s · smuga w prawdziwym tempie\nw jednej klatce filmu: ' + K.kadr.metrowNaKlatke + ' m'; }
   };
 
   /* =====================================================================
@@ -110,8 +132,11 @@
      ===================================================================== */
   var zestawy = {
     niebo: function (c) { return Sceny().niebo(c, roj(), { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd, lm: LM.pelnia }); },
-    // to samo niebo bez łąki (środek mostu gwiezdnego w filmie): pełny katalog, bez Księżyca
-    gwiazdy: function (c) { return Sceny().niebo(c, roj(), { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd, lm: LM.ciemne }); },
+    // to samo niebo bez łąki (środek mostu gwiezdnego w filmie i niebo przekroju atmosfery): pełny katalog, bez Księżyca,
+    // w nieskończoności (sfera jedzie z kamerą — z boku przekroju i spod torów gwiazdy stoją w tych samych kierunkach)
+    // zakotwiczone w statywie łąki: z kamery łąki dokładnie niebo łąki (most bez podwójnych gwiazd), dalej — nieskończoność
+    gwiazdy: function (c) { return Sceny().niebo(c, roj(), { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd, lm: LM.ciemne, wNieskonczonosci: { kotwica: KAMERA, zasieg: 2 } }); },
+    atmosfera: function (c) { return Sceny().atmosfera(c, roj(), WAR_ATM); },
     lakaNoc: function (c) { return Sceny().lakaNoc(c, { ksiezyc: Ksiezyc.wysokosc(CHWILA.jd, CHWILA.lat, CHWILA.lon), patrzy: PATRZY, czlowiek: CZLOWIEK }); },
     smugi: function (c) { return Sceny().smugiNaNiebie(c, { r: 220 }); }
   };
@@ -229,11 +254,84 @@
   }
   function ustawPelnie(c, z) { z.lakaNoc.ustaw({ tlo: TLO.pelnia }); z.niebo.ustaw({ lm: LM.pelnia }); }
 
+  /* ---------- przekrój atmosfery (kroki „atmosfera” i „ziarenko”) ---------- */
+  // Wektory przekroju: Rk = kierunek radiantu (oś torów), Hk = poziomo ku radiantowi, Pk = bok przekroju (kamera z boku
+  // stoi po stronie +Pk i ma Hk w prawo kadru), Nk = w poprzek torów (w górę kadru patrzącego w radiant).
+  function v3(a, b, k) { return [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]; }
+  function suma() { var o = [0, 0, 0]; for (var i = 0; i < arguments.length; i += 2) o = v3(o, arguments[i], arguments[i + 1]); return o; }
+  function jedn(a) { var l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; }
+  var Rk = PRZEKROJ.kierunek, Hk = PRZEKROJ.poziom, Pk = PRZEKROJ.bok, Nk = PRZEKROJ.wpoprzek, GORA = [0, 1, 0];
+  var OKO = v3(PRZEKROJ.obserwator, GORA, 0.02);                          // oko obserwatora (100 m nad gruntem w tej skali)
+  // Kadr z boku: w pionie od −1/8 do 11/10 wysokości stacji (pod krawędzią gruntu miejsce na podpis, nad stacją na jej
+  // etykietę), w poziomie na środku zawartości przekroju; odległość z kąta widzenia przy FOV 40°.
+  var BOK_FOV = 40, BOK_PION = [-Roje.ATMOSFERA.stacjaKm / 8, Roje.ATMOSFERA.stacjaKm * 1.1];
+  var BOK_SRODEK = v3(v3(PRZEKROJ.obserwator, Hk, (PRZEKROJ.zawartosc[0] + PRZEKROJ.zawartosc[1]) / 2), GORA, PRZEKROJ.naScene((BOK_PION[0] + BOK_PION[1]) / 2));
+  var BOK_ODL = PRZEKROJ.naScene((BOK_PION[1] - BOK_PION[0]) / 2) / Math.tan(BOK_FOV / 2 * Math.PI / 180);
+  var BOK = v3(BOK_SRODEK, Pk, BOK_ODL);
+  var W_RADIANT = v3(OKO, Rk, 100);
+  // Smuga kroku „ziarenko” i makro w jej środku (schemat: okruch obok ziarenka piasku).
+  var SMUGA = smugaZiarenka(), MAKRO = { r: 0.08 };
+  MAKRO.srodek = [(SMUGA.a[0] + SMUGA.b[0]) / 2, (SMUGA.a[1] + SMUGA.b[1]) / 2, (SMUGA.a[2] + SMUGA.b[2]) / 2];
+  MAKRO.widok = jedn(v3(MAKRO.srodek, OKO, -1));                         // od obserwatora do okrucha
+  MAKRO.obok = jedn([MAKRO.widok[1] * GORA[2] - MAKRO.widok[2] * GORA[1], MAKRO.widok[2] * GORA[0] - MAKRO.widok[0] * GORA[2], MAKRO.widok[0] * GORA[1] - MAKRO.widok[1] * GORA[0]]);   // w prawo kadru
+  // z boku toru: składowa widoku prostopadła do torów (ślad okrucha biegnie wtedy w poprzek kadru)
+  MAKRO.bok = jedn(v3(MAKRO.widok, Rk, -(MAKRO.widok[0] * Rk[0] + MAKRO.widok[1] * Rk[1] + MAKRO.widok[2] * Rk[2])));
+  // Pierwsze ujęcie kończy się, patrząc tam, gdzie patrzy makro (cel wspólny, kamera na tej samej prostej): dojazd
+  // w drugie ujęcie jest wtedy czystym najazdem, bez obrotu.
+  var Z_OKO = v3(OKO, Rk, -0.4), Z_CEL = v3(MAKRO.srodek, MAKRO.obok, MAKRO.r * 1.6), Z_OS = jedn(v3(Z_CEL, Z_OKO, -1));
+  var GORA_MAKRO = jedn(v3(GORA, Z_OS, -Z_OS[1]));                     // „w górę” kadru makro (pion bez składowej wzdłuż osi)
+  function blisko(c) {                                                  // 0 = kamera przy torach, 1 = przy okruchu (makro)
+    var k = c.kamera.position, d = Math.hypot(k.x - MAKRO.srodek[0], k.y - MAKRO.srodek[1], k.z - MAKRO.srodek[2]);
+    return gladko((14 - d) / (14 - 2.5));
+  }
+  function etykietyNieba(c) {
+    var gw = c.zestaw('gwiazdy');
+    return [etykietaGwiazdy(gw, 'Kochab', 'Kochab'), etykietaGwiazdy(gw, 'Polaris', 'Polarna'),
+      { cel: gw.radiant, kotwica: 'lewo', klasa: 'zar', dx: -14, tekst: 'radiant' }];
+  }
+  function zbudujPrzekroj(c) {
+    var K = liczbyKadru(), kw = c.zestaw('atmosfera').kotwice;
+    return { etykiety: [
+      { cel: kw.samolot, kotwica: 'prawo', klasa: 'w', dx: 10, tekst: napisyKadru.samolot(K) },
+      { cel: kw.stacja, kotwica: 'gora', klasa: 'w', tekst: napisyKadru.stacja(K) },
+      { cel: kw.pas, kotwica: 'srodek', klasa: 'zar', tekst: napisyKadru.pas(K) },
+      { cel: kw.obserwator, kotwica: 'dol', klasa: 'm', dy: 4, tekst: 'ty, na łące' }
+    ].concat(etykietyNieba(c)) };
+  }
+  // Krok „ziarenko”: smuga 1:1 na torze (kotwica `smuga`), potem makro okrucha (drugie ujęcie) i świecące powietrze
+  // (kotwica `zar`). Przekrój gaśnie, gdy kamera dojeżdża do okrucha, a makro się pojawia — funkcja położenia kamery
+  // w tej klatce (tryb kroków zostaje przy pierwszym ujęciu, więc makro się w nim nie włącza).
+  function zbudujZiarenko(c) {
+    var K = liczbyKadru(), m = Sceny().makroOkrucha(c, { srodek: MAKRO.srodek, ruch: Rk.map(function (x) { return -x; }), obok: MAKRO.obok, r: MAKRO.r,
+      ksiezyc: Ksiezyc.wysokosc(CHWILA.jd, CHWILA.lat, CHWILA.lon) });
+    var st = { b: 0, zar: 0, piasek: 1 };
+    var PLAK = v3(OKO, jedn(suma(Z_OS, 1, Pk, 0.22, Nk, -0.26)), 60);     // pod smugą, w kadrze od radiantu do toru
+    return { grupa: m.grupa, wlasneSwiatlo: true,
+      etykiety: [
+        { poz: PLAK, kotwica: 'lewo', klasa: 'w', tekst: function () { return st.b > 0.5 ? '' : napisyKadru.ziarenko(K); } },
+        { poz: v3(MAKRO.srodek, GORA_MAKRO, -MAKRO.r * 1.9), kotwica: 'dol', klasa: 'w', tekst: function () { return st.b > 0.5 ? 'okruch' : ''; } },
+        { poz: v3(v3(MAKRO.srodek, MAKRO.obok, MAKRO.r * 3.2), GORA_MAKRO, -MAKRO.r * 1.6), kotwica: 'dol', klasa: 'w',
+          tekst: function () { return st.b > 0.5 && st.piasek > 0.5 ? 'ziarenko piasku' : ''; } },
+        { cel: m.powietrze, kotwica: 'gora', klasa: 'zar', tekst: function () { return st.b > 0.5 && st.zar > 0.5 ? 'świecące powietrze' : ''; } }
+      ].concat(etykietyNieba(c)),
+      krok: function (t, z, zd) {
+        st.b = blisko(c);
+        st.zar = zd ? gladko((t - zd.zar) / 3.5) : 0;
+        st.piasek = 1 - st.zar;
+        z.atmosfera.ustaw({ krycie: 1 - st.b });
+        z.atmosfera.smuga(SMUGA, zd ? t - zd.smuga : null);
+        m.ustaw({ krycie: st.b, zar: st.zar, piasek: st.piasek });
+        m.animuj(t);
+      } };
+  }
+
   /* =====================================================================
      Kroki
      ===================================================================== */
   var R1 = 'Łąka pod Warszawą · Jedna kreska';
   var R2 = 'Łąka pod Warszawą · Skąd wyleciała';
+  var R3 = 'Nad łąką · Sto kilometrów nad tobą';
+  var R4 = 'Nad łąką · Jedno ziarenko';
   var R10 = 'Łąka pod Warszawą · Ile naprawdę';
   var R12 = 'Łąka pod Warszawą · Jak spojrzeć samemu';
   var NA_POLNOC = [wPrzod(21, PATRZY, 100), wPrzod(24, PATRZY, 100)];
@@ -278,6 +376,50 @@
       zbuduj: zbudujNakladke
     },
     {
+      klucz: 'atmosfera', czesc: R3, tytul: 'Sto kilometrów nad tobą',
+      narracja: [
+        'Kreska, którą widziałeś, nie zapaliła się daleko w kosmosie.',
+        'Samolot, który mruga na tym samym niebie, leci około 11 kilometrów nad ziemią. Stacja kosmiczna krąży na wysokości około 400 kilometrów. Meteory świecą pomiędzy nimi: od 120 do 80 kilometrów nad ziemią.',
+        'Okruchy, które tej nocy wpadają w powietrze, lecą obok siebie, prawie równolegle.',
+        'Równoległe tory oglądane wzdłuż zbiegają się w oddali, tak jak szyny kolejowe zbiegają się na horyzoncie, choć nigdzie się nie stykają. Miejsce, w którym „stykają się” tory Ursydów, to właśnie radiant.'
+      ],
+      podpis: 'Przekrój atmosfery w skali pionowej: grunt, samolot, pas świecenia meteorów i stacja kosmiczna na swoich wysokościach, jedna skala dla wszystkich (znaczki samolotu i stacji powiększone). Tory okruchów równoległe, gwiazdy na swoich miejscach.',
+      przypisy: [9, 11, 12],
+      scena: 'atmosfera', strefa: null,
+      przejscie: 'most',                                          // te same gwiazdy: z kadru w radiant na łące w bok przekroju
+      ujecie: { ruch: 'arc: z boku przekroju kamera schodzi pod tory i obraca się w ich oś, w radiant',
+        tor: [BOK, v3(BOK, Pk, -8), suma(OKO, 1, Hk, -10, GORA, 8, Pk, 45), OKO],
+        cel: [BOK_SRODEK, BOK_SRODEK, v3(OKO, Rk, 30), W_RADIANT], fov: [BOK_FOV, 55], czas: 24, komp: [0, 0], tlo: [0.5, 1] },
+      zestawy: ['gwiazdy', 'atmosfera'],
+      ustaw: function (c, z) { z.atmosfera.ustaw({}); },
+      zbuduj: zbudujPrzekroj
+    },
+    {
+      klucz: 'ziarenko', czesc: R4, tytul: 'Jedno ziarenko',
+      narracja: [
+        'Wiele meteorów widocznych gołym okiem to drobiny wielkości od ziarenka piasku do małego kamyka.',
+        'Taki okruch wpada w powietrze z prędkością 33 kilometrów na sekundę. W czasie jednej klatki filmu, jednej sześćdziesiątej sekundy, przelatuje 550 metrów.',
+        'Samego ziarenka nie widzisz.',
+        'Widzisz powietrze: okruch wpada w nie tak szybko, że ściska je przed sobą i rozgrzewa, aż zaczyna świecić. Kreska na niebie to ślad rozżarzonego powietrza, który zostaje po ziarenku na ułamek sekundy.',
+        'Okruch, który krążył wokół Słońca przez stulecia, kończy drogę w niecałą sekundę.'
+      ],
+      podpis: 'Tory z przekroju w skali pionowej, smuga leci w prawdziwym tempie. W seansie dochodzi schemat: okruch obok ziarenka piasku i świecące wokół niego powietrze, rozmiary poglądowe.',
+      przypisy: [1, 9, 13],
+      scena: 'atmosfera', strefa: null,
+      // kadr od początku obejmuje radiant (niżej z lewej) i tor smugi (wyżej z prawej): smuga zawsze w kadrze, w filmie i w krokach
+      ujecie: { ruch: 'zoom: spod torów kadr wolno zacieśnia się na torze, po którym przeleci smuga (kamera cofa się wzdłuż osi torów)', tor: [OKO, Z_OKO],
+        cel: Z_CEL, fov: [55, 50], czas: 14, komp: [0.15, 0.35] },
+      // drugie ujęcie: makro okrucha (obok ziarenko piasku), trzecie w jego ruchu — kamera obchodzi okruch z boku toru
+      drugieUjecie: { od: { wers: 3, po: 0.2 }, ruch: 'makro: okruch obok ziarenka piasku, potem kamera obchodzi go z boku — świeci powietrze',
+        tor: [v3(Z_CEL, Z_OS, -1.3), v3(Z_CEL, Z_OS, -1.15), v3(v3(MAKRO.srodek, Rk, 0.35), jedn(L.mieszaj3(MAKRO.widok, MAKRO.bok, 0.8)), -2.0)],
+        cel: [Z_CEL, Z_CEL, v3(MAKRO.srodek, Rk, 0.35)],
+        fov: [30, 36], czas: 20, komp: [0, 0] },
+      zestawy: ['gwiazdy', 'atmosfera'],
+      zdarzenia: { smuga: { wers: 1, po: 0.8 }, zar: { wers: 4, po: 1.0 } },   // smuga pod „wpada w powietrze z prędkością”, żar pod „Widzisz powietrze”
+      ustaw: function (c, z) { z.atmosfera.ustaw({}); },
+      zbuduj: zbudujZiarenko
+    },
+    {
       klucz: 'ile', czesc: R10, tytul: 'Ile naprawdę',
       narracja: [
         'W kalendarzach przy Ursydach stoi liczba 10: dziesięć meteorów na godzinę.',
@@ -320,7 +462,7 @@
     }
   ];
   // Kadr smoke (`tPogl`): chwila z kotwicy zdarzenia kroku (smuga w locie, nakładka z przedłużeniami, noc wybuchu).
-  var POGL = { laka: ['smuga', 0.3], skad: ['wstecz', 4], ile: ['wybuch', 7.7], klamra: ['smuga', 0.3] };
+  var POGL = { laka: ['smuga', 0.3], skad: ['wstecz', 4], ziarenko: ['smuga', 0.45], ile: ['wybuch', 7.7], klamra: ['smuga', 0.3] };
   kroki.forEach(function (k) { var p = POGL[k.klucz]; if (p) k.tPogl = L.zdarzeniaKroku(k)[p[0]] + p[1]; });
 
   /* =====================================================================
@@ -354,7 +496,8 @@
     zestawy: zestawy,
     kroki: kroki,
     liczbyKadru: liczbyKadru,
-    napisyKadru: napisyKadru
+    napisyKadru: napisyKadru,
+    smugaZiarenka: smugaZiarenka
   };
 
   if (wNode) module.exports = definicja;

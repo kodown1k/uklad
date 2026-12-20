@@ -2,7 +2,8 @@
 /* Roje meteorów — dane i matematyka (bez DOM/THREE; dual-export jak zjawiska/logika.js).
    Jedyne źródło prawdy o rojach dla zjawiska w zakładce Zjawiska, żywej warstwy w solar.js i gogli.
    - ROJE: wpisy rojów (każda grupa liczb ma `zrodlo: { url, sila, opis }`, sila ∈ P, O, W),
-   - sprawdzRoj: walidacja kształtu wpisu (pełna lista pól każdego poziomu),
+   - ATMOSFERA: wysokości samolotu, świecenia meteorów i stacji [km] ze źródłami (wspólne dla rojów),
+   - sprawdzRoj / sprawdzZrodlo: walidacja kształtu wpisu (pełna lista pól każdego poziomu) i samego źródła,
    - lamSlonca / chwilaLamS: długość Słońca J2000 z pozycji Ziemi w ephemeris.js (+180°) i jej odwrotność,
    - oknoRoku / aktywny: okno aktywności roku maksimum i model aktywności 0..1 (spadek wykładniczy w λ☉),
    - radiantW / wysokoscRadiantu: położenie radiantu (interpolacja tabeli) i jego wysokość nad horyzontem,
@@ -55,6 +56,18 @@
         { rok: 2014, zhr: 50, uwaga: 'powyżej 50', zrodlo: URSYDY_PRZEGLAD }
       ] }
   ];
+
+  // Wysokości w atmosferze (przekrój w skali pionowej): wspólne dla każdego roju, nie należą do wpisu. Źródła w tym samym
+  // kształcie co źródła wpisu roju (walidacja: sprawdzZrodlo).
+  var ATMOSFERA = { samolotKm: 11, blyskKm: [80, 120], stacjaKm: 400,
+    zrodla: {
+      samolot: { url: 'https://time.com/5309905/how-high-do-planes-fly/', sila: 'W',                                   // Ź 8
+        opis: 'Time, „How High Do Planes Fly?”: „Commercial aircraft typically fly between 31,000 and 38,000 feet” (9,4–11,6 km); w artykule i w scenie około 11 km.' },
+      blysk: { url: 'https://www.amsmeteors.org/faq/', sila: 'O',                                                        // Ź 5
+        opis: 'American Meteor Society, FAQ: „Most visible meteor activity occurs roughly 80–120 kilometers (50–75 miles) above the ground.”' },
+      stacja: { url: 'https://www.nasa.gov/learning-resources/for-kids-and-students/what-is-the-international-space-station/', sila: 'O',   // Ź 8
+        opis: 'NASA, „What Is the International Space Station?”: „It orbits Earth at an average altitude of approximately 250 miles.” (402 km); w artykule i w scenie około 400 km.' }
+    } };
 
   function roj(id) {
     for (var i = 0; i < ROJE.length; i++) if (ROJE[i].id === id) return ROJE[i];
@@ -576,9 +589,16 @@
     sprawdzObiekt(wpis, SCHEMAT, '', bledy);
     return bledy;
   }
+  // Lista błędów samego źródła `{ url, sila, opis }` — ta sama reguła co pole `zrodlo` wpisu roju.
+  function sprawdzZrodlo(z) {
+    var bledy = [];
+    if (!obiekt(z)) return ['zrodlo: ma być obiektem'];
+    sprawdzObiekt(z, ZRODLO, 'zrodlo', bledy);
+    return bledy;
+  }
 
   var api = {
-    ROJE: ROJE, roj: roj, sprawdzRoj: sprawdzRoj,
+    ROJE: ROJE, ATMOSFERA: ATMOSFERA, roj: roj, sprawdzRoj: sprawdzRoj, sprawdzZrodlo: sprawdzZrodlo,
     lamSlonca: lamSlonca, chwilaLamS: chwilaLamS, oknoRoku: oknoRoku, aktywny: aktywny,
     radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane,
     elementyDoPositionAt: elementyDoPositionAt, pozycjaCiala: pozycjaCiala,
