@@ -25,6 +25,12 @@
     var t = Number(v);
     return (v != null && v !== '' && isFinite(t)) ? Math.max(0, t) : undefined;
   }
+  function _data(v) {                         // 'RRRR-MM-DD' istniejącego dnia kalendarza (gregoriańskiego, UTC)
+    var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(typeof v === 'string' ? v : '');
+    if (!m) return false;
+    var r = Number(m[1]), mi = Number(m[2]), d = Number(m[3]), t = new Date(Date.UTC(r, mi - 1, d));
+    return t.getUTCFullYear() === r && t.getUTCMonth() === mi - 1 && t.getUTCDate() === d;
+  }
   function _krok(v) {
     var n = Math.floor(Number(v));
     return (isFinite(n) && n >= 1) ? n : 1;
@@ -47,13 +53,16 @@
     if ('zjawiska' in p) return { zjawisko: null, krok: 1 };
     return null;
   }
-  // '?smoke&zjawisko=id&krok=N' → {zjawisko, krok, smoke}; bez `zjawisko` → null.
+  // '?smoke&zjawisko=id&krok=N[&data=RRRR-MM-DD]' → {zjawisko, krok, smoke, data?}; bez `zjawisko` → null.
   function parsujZapytanie(search) {
     if (typeof search !== 'string') return null;
     var s = search.charAt(0) === '?' ? search.slice(1) : search;
     var p = _pola(s);
     if (!('zjawisko' in p) || !ID_RE.test(p.zjawisko)) return null;
     var o = { zjawisko: p.zjawisko, krok: _krok(p.krok), smoke: ('smoke' in p) };
+    // hak daty `&data=RRRR-MM-DD` (smoke: zegar zjawiska = południe UTC tego dnia, `ctx.teraz` w widoku); dzień
+    // nieistniejący albo zły kształt = brak pola, nie data „poprawiona”
+    if (_data(p.data)) o.data = p.data;
     // hak smoke filmu `?smoke&zjawisko=id&film&t=S`: `t` = sekundy filmu (bez `film` `t` to faza ujęcia 0..1).
     // solar.js nie startuje filmu Voyagera, gdy w zapytaniu jest `zjawisko=` (pilnuje test).
     if ('film' in p) {

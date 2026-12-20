@@ -14,6 +14,9 @@
        kierunkowym z kierunku Księżyca, cień człowieka to ciemna plama długości wzrost / tan(alt) w kierunku
        przeciwnym do Księżyca; `ksiezyc: null` = noc bez Księżyca (bez jego światła i bez cienia). Scena ma własne
        światło (`wlasneSwiatlo: true`): widok gasi wtedy światła silnika,
+     - tarczaKsiezyca(c, { alt, az, oswietlenie, slonce, r?, powiekszenie? }) → { grupa, tarcza, poswiata, kierunek }: tarcza
+       Księżyca z PARAMETRÓW (kierunek nad horyzontem, faza z oświetlenia, jasny brzeg ku Słońcu) i jej słaba poświata;
+       wywołujący wiesza grupę w scenie łąki (światło i cień daje `lakaNoc` z tym samym kierunkiem),
      - smugiNaNiebie(c, { r }) → { grupa, pokaz(lista, t, { slad }) }: smugi z `ZjawiskaRoje.smugi` / `nakladka`
        (każda leci w swoim `czas`, tempo 1:1); `slad: true` zostawia słaby ślad (nakładka). Stan = funkcja (lista, t),
      - nakladkaNaNiebie(roj, war, jdNieba): `ZjawiskaRoje.nakladka` z kierunkami przeniesionymi na niebo chwili
@@ -204,6 +207,47 @@
       animuj: function (t) { tra.uniformy.uCzas.value = t; } };
     api.ustaw({});
     return api;
+  }
+
+  /* ---------- tarcza Księżyca ---------- */
+  // tarczaKsiezyca(c, { alt, az, oswietlenie, slonce, r?, powiekszenie? }) → { grupa, tarcza, poswiata, kierunek }:
+  // tarcza na niebie w kierunku { alt, az } (nad horyzontem), w odległości r od środka łąki (domyślnie tuż przed sferą
+  // gwiazd, które zasłania), o średnicy kątowej SREDNICA_KSIEZYCA · powiekszenie (domyślnie 1 = w skali). Faza z
+  // `oswietlenie` (0..1, oświetlona część tarczy: kąt fazowy i, cos i = 2 · oswietlenie − 1), jasny brzeg zwrócony ku
+  // `slonce` ({ alt, az }, także pod horyzontem). Obok słaba poświata (sprite addytywny) — bez prześwietlenia kadru.
+  var SREDNICA_KSIEZYCA = 0.52;  // średnica kątowa tarczy Księżyca widziana z Ziemi [°] (od 0,49 do 0,56)
+  var R_TARCZY = R_NIEBA - 2;
+  var WIERZ_TARCZY = 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  var FRAG_TARCZY = [
+    'uniform vec3 uKolor; uniform vec3 uSlonce; varying vec2 vP;',
+    'void main(){ float r2 = dot(vP, vP); if (r2 > 1.0) discard;',
+    '  vec3 n = vec3(vP, sqrt(1.0 - r2));',                                  // półkula zwrócona do obserwatora (+z)
+    '  float l = smoothstep(-0.04, 0.04, dot(n, uSlonce));',                 // terminator
+    '  float j = l * (0.74 + 0.26 * n.z) * (1.0 - smoothstep(0.93, 1.0, sqrt(r2)));',   // pociemnienie brzegu, gładka krawędź
+    '  if (j < 0.004) discard; gl_FragColor = vec4(uKolor * j, 1.0); }'].join('\n');
+  function tarczaKsiezyca(c, o) {
+    var nazwa = 'ZjawiskaScenyRoju.tarczaKsiezyca: ';
+    function liczbaS(v) { return typeof v === 'number' && isFinite(v); }
+    if (!(o && liczbaS(o.alt) && o.alt > 0 && liczbaS(o.az))) throw new Error(nazwa + 'alt, az ma być kierunkiem nad horyzontem, jest ' + JSON.stringify(o && { alt: o.alt, az: o.az }));
+    if (!(liczbaS(o.oswietlenie) && o.oswietlenie >= 0 && o.oswietlenie <= 1)) throw new Error(nazwa + 'oswietlenie ma być liczbą 0..1, jest ' + o.oswietlenie);
+    if (!(o.slonce && liczbaS(o.slonce.alt) && liczbaS(o.slonce.az))) throw new Error(nazwa + 'slonce ma być kierunkiem { alt, az }, jest ' + JSON.stringify(o.slonce));
+    var r = o.r != null ? o.r : R_TARCZY, pow = o.powiekszenie != null ? o.powiekszenie : 1;
+    if (!(liczbaS(r) && r > 0 && liczbaS(pow) && pow > 0)) throw new Error(nazwa + 'r i powiekszenie mają być dodatnie, są ' + r + ', ' + pow);
+    var T = c.THREE, g = new T.Group(), kv = wektor(o), promien = r * Math.tan(SREDNICA_KSIEZYCA * pow / 2 * RAD);
+    var uni = { uKolor: { value: c.kolor('atrament') }, uSlonce: { value: new T.Vector3(0, 0, 1) } };
+    var tarcza = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: uni, vertexShader: WIERZ_TARCZY, fragmentShader: FRAG_TARCZY }));
+    tarcza.position.set(kv[0] * r, kv[1] * r, kv[2] * r); tarcza.scale.setScalar(promien);
+    tarcza.lookAt(0, 0, 0);                                      // +z tarczy ku obserwatorowi w środku łąki
+    tarcza.updateMatrixWorld(true);
+    // kierunek ku Słońcu w układzie tarczy: rzut na płaszczyznę tarczy wskazuje jasny brzeg, faza z oświetlenia
+    var sv = wektor(o.slonce), sl = new T.Vector3(sv[0], sv[1], sv[2]).applyQuaternion(tarcza.quaternion.clone().invert());
+    var bok = Math.hypot(sl.x, sl.y) || 1, ci = 2 * o.oswietlenie - 1, si = Math.sqrt(Math.max(0, 1 - ci * ci));
+    uni.uSlonce.value.set(si * sl.x / bok, si * sl.y / bok, ci);
+    g.add(tarcza);
+    var pw = Rys.poswiata(c, 'atrament', promien * 14, 0.22);
+    pw.position.set(kv[0] * (r + 1), kv[1] * (r + 1), kv[2] * (r + 1));
+    g.add(pw);
+    return { grupa: g, tarcza: tarcza, poswiata: pw, kierunek: kv };
   }
 
   /* ---------- smugi ---------- */
@@ -894,7 +938,7 @@
   var API = { niebo: niebo, lakaNoc: lakaNoc, smugiNaNiebie: smugiNaNiebie, nakladkaNaNiebie: nakladkaNaNiebie,
     przeniesKierunek: przeniesKierunek, srodekNieba: srodekNieba, skalaPionowa: skalaPionowa, przekrojAtmosfery: przekrojAtmosfery,
     smugaNaTorze: smugaNaTorze, atmosfera: atmosfera, makroOkrucha: makroOkrucha, KM_NA_JEDNOSTKE: KM_NA_JEDNOSTKE,
-    geometriaOrbit: geometriaOrbit, orbity: orbity, SKALA_ORBIT: SKALA_ORBIT };
+    geometriaOrbit: geometriaOrbit, orbity: orbity, SKALA_ORBIT: SKALA_ORBIT, tarczaKsiezyca: tarczaKsiezyca, SREDNICA_KSIEZYCA: SREDNICA_KSIEZYCA };
   if (wNode) module.exports = API;
   else root.ZjawiskaScenyRoju = API;
 })(typeof self !== 'undefined' ? self : this);

@@ -43,8 +43,11 @@
    ma być idempotentne (pełny stan z parametrów, bez przyrostów), a `krok`/`animuj` kroku funkcją czasu `t` — stan
    przyrostowy (np. malowanie płótna) sam się resetuje, gdy `t` wraca. `dt` dostają tylko zestawy, raz na klatkę.
    Sceny budowane leniwie przy pierwszym wejściu w krok; przy wyjściu tylko `visible = false` (zero realokacji).
-   Haki testowe: `?smoke&zjawisko=<id>&krok=N[&t=0..1]` — kamera od razu w kadrze końcowym ujęcia (albo w postępie t),
-   napisy w całości, UI widoczne, bez ziarna i cięć; marker `ZJAWISKA_READY <id> <krok> <liczba>`. */
+   Haki testowe: `?smoke&zjawisko=<id>&krok=N[&t=0..1][&data=RRRR-MM-DD]` — kamera od razu w kadrze końcowym ujęcia (albo
+   w postępie t), napisy w całości, UI widoczne, bez ziarna i cięć; marker `ZJAWISKA_READY <id> <krok> <liczba>`.
+   Zegar: `ctx.teraz()` → ms od epoki — poza smoke `Date.now()`, w smoke z `&data=` południe UTC tego dnia, w smoke bez
+   daty stałe 2026-12-19 12:00 UTC (data zła albo nieistniejąca: `parsujZapytanie` jej nie podaje — zegar stały i błąd
+   konsoli `Zjawiska: zła data w adresie …`, więc smoke z literówką jest czerwony). */
 (function () {
   var L = window.ZjawiskaLogika;
   var REJESTR = window.ZjawiskaRejestr || [];
@@ -92,7 +95,8 @@
   var dron = null;               // { ctx, osc[], wzm } po pierwszym włączeniu w krokach (gra, gdy dzwiekWl && !film)
   var silnik = null;             // dźwięk filmu (ZjawiskaDzwiek) — tylko w filmie z włączonym dźwiękiem
   var planDo = 0, miksT = -1;    // planista: akcenty zaplanowane do tej chwili filmu; czas audio ostatniego miksu
-  var smoke = false, smokeT = null, gotowosc = null;
+  var smoke = false, smokeT = null, smokeTeraz = null, gotowosc = null;
+  var TERAZ_SMOKE = Date.UTC(2026, 11, 19, 12);   // zegar zjawiska w smoke bez `&data=`
   var mqRuch = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   var maMysz = false;            // UI chowa się tylko wtedy, gdy ktoś naprawdę ruszał myszą (dotyk/klawiatura: UI zostaje)
   var wek = null, wek2 = null;
@@ -103,6 +107,7 @@
 
   /* ---------- drobne narzędzia ---------- */
   function ograniczonyRuch() { return !!mqRuch.matches; }
+  function teraz() { return smoke ? smokeTeraz : Date.now(); }
   function token(nazwa) {
     if (!(nazwa in palety)) {
       // paleta sceny (--scena-*) jest osobna od interfejsu (Depesza nocą) — zob. nagłówek zjawiska.css
@@ -325,7 +330,10 @@
       zestaw: function (nazwa) { return zestaw(p, nazwa); },
       // obiekt zawsze zwrócony do kamery (zegar, tabliczka, szyba): widok robi lookAt co klatkę po animacji kroku
       doKamery: function (o) { p.doKamery.push(o); return o; },
-      przyrzad: ustawSlupki
+      przyrzad: ustawSlupki,
+      // zegar zjawiska [ms od epoki]: poza smoke Date.now(); w smoke `&data=RRRR-MM-DD` → południe UTC tego dnia, bez daty
+      // stałe 2026-12-19 12:00 UTC (kadr deterministyczny)
+      teraz: teraz
     };
     przebiegi[def.id] = p;
     return p;
@@ -1161,6 +1169,10 @@
   var q = L.parsujZapytanie(location.search);
   if (q && q.smoke) {
     smoke = true; el.korzen.classList.add('zj-smoke');
+    smokeTeraz = q.data ? Date.UTC(Number(q.data.slice(0, 4)), Number(q.data.slice(5, 7)) - 1, Number(q.data.slice(8, 10)), 12) : TERAZ_SMOKE;
+    // `&data=` w adresie, którego parsujZapytanie nie przyjął (zły kształt, dzień nieistniejący): błąd konsoli — smoke
+    // liczy błędy, więc literówka daje czerwony przebieg zamiast cichego zegara 2026-12-19
+    if (!q.data && /[?&]data=/.test(location.search)) console.error('Zjawiska: zła data w adresie (' + (/[?&]data=([^&]*)/.exec(location.search) || [])[1] + '), oczekiwano RRRR-MM-DD istniejącego dnia; zegar smoke = 2026-12-19');
     if (q.film) {
       // `?smoke&zjawisko=id&film&t=S`: deterministyczna klatka filmu w chwili S [s]; marker podaje krok z osi czasu
       Z.otworz(q.zjawisko, 1).then(function (ok) { if (ok) ustawSeans(true, q.t || 0); });

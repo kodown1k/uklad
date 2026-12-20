@@ -12,7 +12,12 @@
    - odlegloscOdOrbity / szerokoscStrugi: odległość Ziemi od krzywej orbity; szerokość strugi z okna aktywności,
    - gwiazdyKatalogu / nieboHoryzontu: gwiazdy z geo/sky-data.json i ich położenie nad horyzontem obserwatora,
    - eklDoLokalnego: macierz obrotu ekliptyka J2000 → układ łąki (sceny orbit stoją pod tym samym niebem co łąka),
-   - smugi / nakladka: deterministyczny generator smug od radiantu; kilka godzin nocy na jednym kadrze.
+   - smugi / nakladka: deterministyczny generator smug od radiantu; kilka godzin nocy na jednym kadrze,
+   - wysokoscSlonca: Słońce nad horyzontem obserwatora (granice nocy astronomicznej, maksimum poza nocą),
+   - wTymRoku: najbliższe maksimum roju od chwili zegara, granice nazwanej nocy i Księżyc w niej dla miejsca
+     (plansza „w tym roku”). Księżyc i długość Słońca z MoonEphem (moon-ephem.js): w node `require`, w przeglądarce
+     `window.MoonEphem` brany dopiero przy wywołaniu — brak modułu to błąd funkcji, nie wczytania pliku (reszta
+     funkcji działa bez niego).
    Kąty w stopniach, czas jako dzień juliański (JD, UTC). */
 (function (root) {
   var Eph = (typeof require !== 'undefined') ? require('../ephemeris.js') : root.Ephemeris;
@@ -504,6 +509,98 @@
     return { smugi: wszystkie, liczba: wszystkie.length, godziny: war.godziny, poGodzinach: godz };
   }
 
+  /* ---------- Słońce nad horyzontem ---------- */
+  function moonEphem(funkcja) {
+    var M = (typeof require !== 'undefined') ? require('../moon-ephem.js') : root.MoonEphem;
+    if (!M) throw new Error('ZjawiskaRoje.' + funkcja + ': brak modułu MoonEphem (moon-ephem.js ma się wczytać przed wywołaniem)');
+    return M;
+  }
+  // { alt, az } [°] Słońca dla obserwatora (szerokość latDeg, długość wschodnia lonDeg): długość Słońca na ekliptyce daty
+  // z MoonEphem.lamSlonca (jedno źródło), β = 0, nachylenie ekliptyki daty, wysokość geocentryczna (bez refrakcji).
+  function wysokoscSlonca(jd, latDeg, lonDeg) {
+    wymagaj(liczba(jd), 'wysokoscSlonca', 'jd', jd, 'liczbą skończoną');
+    wymagaj(liczba(latDeg), 'wysokoscSlonca', 'latDeg', latDeg, 'liczbą skończoną');
+    wymagaj(liczba(lonDeg), 'wysokoscSlonca', 'lonDeg', lonDeg, 'liczbą skończoną');
+    var T = (jd - 2451545) / 36525, lam = moonEphem('wysokoscSlonca').lamSlonca(jd) / DEG, eps = (23.439291 - 0.0130042 * T) / DEG;
+    var ra = zawin360(Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)) * DEG), dec = Math.asin(Math.sin(eps) * Math.sin(lam)) * DEG;
+    return Sky.raDecToHorizon(ra, dec, latDeg, zawin360(Eph.gmst(jd) * DEG + lonDeg));
+  }
+  var NOC_ALT = -18;                          // noc astronomiczna: Słońce więcej niż 18° pod horyzontem
+  var KROK_NOCY = 5 / 1440, DOKL_NOCY = 1 / 86400;   // skan co 5 minut, bisekcja do 1 sekundy [doby]
+  // Pierwsze w [od, doK] przejście Słońca przez NOC_ALT w kierunku `kier` (−1: w dół = koniec zmierzchu, +1: w górę =
+  // początek świtu); brak → null.
+  function przejscieSlonca(od, doK, lat, lon, kier) {
+    function f(j) { return (wysokoscSlonca(j, lat, lon).alt - NOC_ALT) * kier; }
+    var a = od, fa = f(a);
+    while (a < doK) {
+      var b = Math.min(a + KROK_NOCY, doK), fb = f(b);
+      if (fa < 0 && fb >= 0) {
+        var lo = a, hi = b;
+        while (hi - lo > DOKL_NOCY) { var m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; }
+        return hi;
+      }
+      a = b; fa = fb;
+    }
+    return null;
+  }
+
+  /* ---------- „w tym roku” ---------- */
+  var ROK_EFEMERYD_MAX = 2050;                // ostatni rok maksimum w zakresie efemeryd Planet i Księżyca
+  var POLA_ROKU = ['rok', 'maks', 'oknoDo', 'minelo', 'nocOd', 'nocDo', 'miesiac', 'zmierzch', 'swit', 'maksWCiemnosci', 'slonceAlt',
+    'oswietlenie', 'ksiezycAlt', 'ksiezycOd', 'ksiezycNad', 'zachodKsiezyca', 'naGodzine'];
+  // Najbliższe maksimum roju `w` od chwili `terazMs` (ms od epoki, zegar) i Księżyc w nazwanej nocy dla miejsca { lat, lon }:
+  //   rok — rok najbliższego maksimum, którego okno (oknoRoku) jeszcze się nie skończyło; maks — JD maksimum; oknoDo — JD
+  //     końca okna (dzień po ostatnim dniu aktywności); minelo — maksimum przed chwilą zegara (okno trwa),
+  //   nocOd / nocDo / miesiac — dni miesiąca nazwanej nocy i miesiąc pierwszego z nich: noc trwa od lokalnego południa
+  //     (średni czas słoneczny, UTC + lon / 15 h) dnia nocOd do południa dnia nocDo, maksimum leży w tej dobie,
+  //   zmierzch / swit — JD końca zmierzchu astronomicznego wieczorem dnia nocOd i początku świtu astronomicznego rano
+  //     dnia nocDo (Słońce −18°); null, gdy tej doby nie ma nocy astronomicznej,
+  //   maksWCiemnosci — maksimum w nocy astronomicznej tej doby (Słońce poniżej −18° i zmierzch ≤ maks ≤ swit),
+  //   slonceAlt — wysokość Słońca w chwili maksimum [°],
+  //   oswietlenie — oświetlona część tarczy w chwili maksimum (MoonEphem.oswietlenie), ksiezycAlt — wysokość Księżyca [°],
+  //   ksiezycOd — początek szukania zachodu: maks, gdy maksimum w ciemności, inaczej zmierzch (null bez nocy);
+  //   ksiezycNad — Księżyc nad progiem horyzontu MoonEphem.PROG_ZACHODU w chwili ksiezycOd,
+  //   zachodKsiezyca — JD zachodu Księżyca w [ksiezycOd, swit] (MoonEphem.zachod), wyłącznie w nazwanej nocy; null: brak,
+  //   naGodzine: { ciemne — widziane() przy lm 6,5 z wysokości radiantu w chwili maksimum, przyKsiezycu — widziane() przy
+  //     lm = 6,5 − 2 · oswietlenie, gdy Księżyc jest nad progiem horyzontu w chwili maksimum, inaczej jak ciemne
+  //     (szacunek) }; radiant pod horyzontem → 0 (widziane),
+  //   pozaZakresem — true (reszta pól null), gdy rok > 2050.
+  function wTymRoku(w, terazMs, miejsce) {
+    wymagaj(liczba(terazMs), 'wTymRoku', 'terazMs', terazMs, 'liczbą skończoną [ms]');
+    wymagaj(obiekt(miejsce), 'wTymRoku', 'miejsce', miejsce, 'obiektem { lat, lon }');
+    wymagaj(liczba(miejsce.lat) && Math.abs(miejsce.lat) <= 90, 'wTymRoku', 'lat', miejsce.lat, 'kątem −90–90°');
+    wymagaj(liczba(miejsce.lon), 'wTymRoku', 'lon', miejsce.lon, 'liczbą skończoną [°]');
+    var M = moonEphem('wTymRoku'), PROG = M.PROG_ZACHODU, lat = miejsce.lat, lon = miejsce.lon;
+    var jd = Eph.julianDate(terazMs), rok = rokUTC(jd) - 1, o;
+    for (;; rok++) {
+      if (rok > ROK_EFEMERYD_MAX) {
+        var pusty = { pozaZakresem: true };
+        POLA_ROKU.forEach(function (k) { pusty[k] = null; });
+        return pusty;
+      }
+      o = oknoRoku(w, rok);
+      if (o.do > jd) break;
+    }
+    var maks = o.maks, przes = lon / 360;                         // lokalny średni czas słoneczny = UTC + przes [doby]
+    var noc = new Date((maks + przes - 0.5 - 2440587.5) * 86400000), nast = new Date(noc.getTime() + 86400000);
+    // południe dnia nocOd (lokalne) jako JD: początek nazwanej doby; jej koniec = południe dnia nocDo
+    var p0 = Eph.julianDate(Date.UTC(noc.getUTCFullYear(), noc.getUTCMonth(), noc.getUTCDate(), 12)) - przes, p1 = p0 + 1;
+    var zm = przejscieSlonca(p0, p1, lat, lon, -1), sw = zm != null ? przejscieSlonca(zm, p1, lat, lon, 1) : null;
+    if (sw == null) zm = null;
+    var sl = wysokoscSlonca(maks, lat, lon).alt;
+    var ciemnosc = zm != null && sl < NOC_ALT && zm <= maks && maks <= sw;
+    var osw = M.oswietlenie(maks), ks = M.wysokosc(maks, lat, lon), h = wysokoscRadiantu(w, maks, lat, lon).alt;
+    var ksOd = zm == null ? null : (ciemnosc ? maks : zm), ksNad = ksOd == null ? null : M.wysokosc(ksOd, lat, lon).alt > PROG;
+    var ciemne = widziane(w, { h: h, lm: LM_DOMYSLNY });
+    return { rok: rok, maks: maks, oknoDo: o.do, minelo: maks < jd,
+      nocOd: noc.getUTCDate(), nocDo: nast.getUTCDate(), miesiac: noc.getUTCMonth() + 1,
+      zmierzch: zm, swit: sw, maksWCiemnosci: ciemnosc, slonceAlt: sl,
+      oswietlenie: osw, ksiezycAlt: ks.alt, ksiezycOd: ksOd, ksiezycNad: ksNad,
+      zachodKsiezyca: ksNad ? M.zachod(ksOd, sw, lat, lon) : null,
+      naGodzine: { ciemne: ciemne, przyKsiezycu: ks.alt > PROG ? widziane(w, { h: h, lm: LM_DOMYSLNY - 2 * osw }) : ciemne },
+      pozaZakresem: false };
+  }
+
   /* ---------- walidacja wpisu ---------- */
   function liczba(v) { return typeof v === 'number' && isFinite(v); }
   function napis(v) { return typeof v === 'string' && v.length > 0; }
@@ -645,7 +742,8 @@
     radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane,
     elementyDoPositionAt: elementyDoPositionAt, pozycjaCiala: pozycjaCiala,
     odlegloscOdOrbity: odlegloscOdOrbity, szerokoscStrugi: szerokoscStrugi,
-    gwiazdyKatalogu: gwiazdyKatalogu, nieboHoryzontu: nieboHoryzontu, eklDoLokalnego: eklDoLokalnego, smugi: smugi, nakladka: nakladka
+    gwiazdyKatalogu: gwiazdyKatalogu, nieboHoryzontu: nieboHoryzontu, eklDoLokalnego: eklDoLokalnego, smugi: smugi, nakladka: nakladka,
+    wysokoscSlonca: wysokoscSlonca, wTymRoku: wTymRoku
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ZjawiskaRoje = api;

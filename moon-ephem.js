@@ -101,7 +101,8 @@
     return null;
   }
 
-  var api = { pozycja: pozycja, oswietlenie: oswietlenie, wysokosc: wysokosc, zachod: zachod };
+  // lamSlonca i PROG_ZACHODU eksportowane dla zjawiska/roje.js (jedno źródło położenia Słońca i progu horyzontu)
+  var api = { pozycja: pozycja, oswietlenie: oswietlenie, wysokosc: wysokosc, zachod: zachod, lamSlonca: lamSlonca, PROG_ZACHODU: PROG_ZACHODU };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MoonEphem = api;
 })(typeof window !== 'undefined' ? window : globalThis);

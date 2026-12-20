@@ -55,6 +55,14 @@
   var PATRZY = 0;               // azymut kadru łąki [°, SkyMath]: północ, w stronę radiantu nad lasem
   function roj() { return Roje.roj(ROJ); }
   var RADIANT = Roje.wysokoscRadiantu(roj(), CHWILA.jd, CHWILA.lat, CHWILA.lon);
+  // Księżyc i Słońce nad łąką w chwili sceny (tarcza Księżyca, jej faza i jasny brzeg; światło i cień łąki)
+  var KS_SCENY = Ksiezyc.wysokosc(CHWILA.jd, CHWILA.lat, CHWILA.lon), SLONCE_SCENY = Roje.wysokoscSlonca(CHWILA.jd, CHWILA.lat, CHWILA.lon);
+  var R_TARCZY = 226, POW_TARCZY = 3;      // tarcza tuż przed sferą gwiazd (r 228), powiększona 3× (podpis: nie w skali)
+  // artykuł {#ksiezyc}: oświetlenie Księżyca w noc maksimum tych lat (liczby kadru ↔ narracja)
+  var LATA_KSIEZYCA = [2026, 2027, 2028, 2029, 2030];
+  // plansza „w tym roku” poza zakresem efemeryd: przykład roku 2026 (brief zadania 12), liczony z tej chwili zegara
+  var PRZYKLAD_MS = Date.UTC(2026, 11, 19, 12);
+  var MIESIACE = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
   // Przekrój atmosfery (kroki „atmosfera” i „ziarenko”): obserwator w początku układu, tory wzdłuż radiantu tej chwili.
   var WAR_ATM = { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd };
   var PRZEKROJ = SR.przekrojAtmosfery(roj(), WAR_ATM);
@@ -146,6 +154,9 @@
         if (!r.wybuchy.some(function (w) { return w.rok === rok; })) throw new Error('Ursydy: rok ' + rok + ' z LATA_PASMA nie stoi we wybuchy wpisu roju');
         return rok;
       }) };
+    // Księżyc w chwili maksimum lat z artykułu: MoonEphem.oswietlenie(chwilaLamS(lamSMaks, rok))
+    var chw = LATA_KSIEZYCA.map(function (rok) { return Roje.chwilaLamS(r.kalendarz.lamSMaks, rok); });
+    k.ksiezyc = { lata: LATA_KSIEZYCA.slice(), chwile: chw, oswietlenie: chw.map(function (j) { return Ksiezyc.oswietlenie(j); }) };
     k.kadr = { radiantAlt: Math.round(k.radiantAlt), sekundNaSmugeWybuchu: Math.round(k.sekundNaSmugeWybuchu),
       naGodzine: { ciemne: Math.round(tempa.ciemne), pelnia: Math.round(tempa.pelnia), wybuch: Math.round(tempa.wybuch) },
       atmosfera: { samolotKm: Math.round(A.samolotKm), blyskKm: A.blyskKm.map(Math.round), stacjaKm: Math.round(A.stacjaKm) },
@@ -155,7 +166,8 @@
       rezonans: { pyl: k.rezonans.pyl, cialo: k.rezonans.cialo, stulecia: k.rezonans.stulecia, opoznienieLat: k.rezonans.opoznienieLat,
         slad: { rok: slad.rok, wybuch: slad.wybuch } },
       struga: { szerokoscMlnKm: Math.round(k.struga.szerokoscAU * MLN_KM_NA_AU), drogaMlnKm: Math.round(k.struga.drogaAU * MLN_KM_NA_AU),
-        od: k.struga.od, do: k.struga.do, lata: k.struga.lata.slice() } };
+        od: k.struga.od, do: k.struga.do, lata: k.struga.lata.slice() },
+      ksiezyc: { procent: k.ksiezyc.oswietlenie.map(function (x) { return Math.round(x * 100); }) } };
     return k;
   }
   // Napisy plakietek z liczb kadru (czyste; widok dokłada zegar).
@@ -181,9 +193,36 @@
     strugaWyjscie: function (K) { return K.kadr.struga.do + ' grudnia'; },
     strugaDroga: function (K) { return 'droga Ziemi w strudze: ' + K.kadr.struga.drogaMlnKm + ' mln km'; },
     strugaPoprzek: function (K) { return 'w poprzek: ' + K.kadr.struga.szerokoscMlnKm + ' mln km'; },
-    pasmo: function (K) { return 'gęstsze pasma, wybuchy\n' + K.kadr.struga.lata.join(' · '); }
+    pasmo: function (K) { return 'gęstsze pasma, wybuchy\n' + K.kadr.struga.lata.join(' · '); },
+    tarcza: function () { return 'Księżyc'; },
+    // Plansza „w tym roku” z JEDNEGO wyniku ZjawiskaRoje.wTymRoku (W); `przyklad` = nagłówek „przykład: rok …”.
+    // Wszystko o nazwanej nocy (nocOd/nocDo): zachód Księżyca tylko z niej; maksimum poza nocą astronomiczną mówi, kiedy
+    // wypada (za dnia / o świcie / o zmierzchu), i plansza nie podaje wtedy liczby smug na godzinę.
+    plansza: function (W, przyklad) {
+      var m = W.miesiac, noc = W.nocDo > W.nocOd ? W.nocOd + '/' + W.nocDo + ' ' + MIESIACE[m - 1]
+        : W.nocOd + ' ' + MIESIACE[m - 1] + '/' + W.nocDo + ' ' + MIESIACE[m % 12];
+      var koniec = new Date((W.oknoDo - 1 - 2440587.5) * 86400000);          // ostatni dzień aktywności (oknoDo = dzień po nim)
+      var nagl = przyklad ? 'przykład: rok ' + W.rok
+        : (W.minelo ? 'Maksimum minęło\nrój czynny do ' + koniec.getUTCDate() + ' ' + MIESIACE[koniec.getUTCMonth()] : 'Najbliższe maksimum');
+      var kiedy = W.maksWCiemnosci ? '' : ', ' + (W.slonceAlt > 0 ? 'za dnia' : (godzinaSloneczna(W.maks) < 12 ? 'o świcie' : 'o zmierzchu'));
+      var ks = W.ksiezycNad == null ? '' : ', ' + (!W.ksiezycNad ? (W.maksWCiemnosci ? 'w maksimum pod horyzontem' : 'o zmierzchu pod horyzontem')
+        : (W.zachodKsiezyca != null ? 'zachodzi o ' + zegar(W.zachodKsiezyca) : 'nie zachodzi przed świtem'));
+      var wiersze = [nagl, 'noc ' + noc + ' ' + W.rok, 'maksimum około ' + zegar(W.maks) + kiedy,
+        'Księżyc: ' + Math.round(W.oswietlenie * 100) + '% tarczy' + ks];
+      return wiersze.concat(W.maksWCiemnosci
+        ? ['ciemne niebo: ' + smug(Math.round(W.naGodzine.ciemne)) + ' na godzinę',
+          'przy tym Księżycu: ' + smug(Math.round(W.naGodzine.przyKsiezycu)) + ' na godzinę', '(szacunek)']
+        : ['maksimum wypada poza nocą, więc liczby smug na tę noc plansza nie podaje']).join('\n');
+    }
   };
+  // Tekst planszy dla chwili zegara `ms`: najbliższe maksimum i Księżyc dla łąki; poza zakresem efemeryd przykład 2026.
+  function planszaWTymRoku(ms) {
+    var W = Roje.wTymRoku(roj(), ms, MIEJSCE);
+    return W.pozaZakresem ? napisyKadru.plansza(Roje.wTymRoku(roj(), PRZYKLAD_MS, MIEJSCE), true) : napisyKadru.plansza(W);
+  }
   function przecinek(x) { return String(x).replace('.', ','); }
+  // godzina średniego czasu słonecznego łąki (0–24) w chwili jd — przed lokalnym południem / po nim
+  function godzinaSloneczna(jd) { var f = (jd + 0.5 + MIEJSCE.lon / 360) % 1; return (f < 0 ? f + 1 : f) * 24; }
 
   /* =====================================================================
      Zestawy (budowane raz, wspólne dla kroków łąki)
@@ -195,7 +234,13 @@
     // zakotwiczone w statywie łąki: z kamery łąki dokładnie niebo łąki (most bez podwójnych gwiazd), dalej — nieskończoność
     gwiazdy: function (c) { return Sceny().niebo(c, roj(), { lat: CHWILA.lat, lon: CHWILA.lon, jd: CHWILA.jd, lm: LM.ciemne, wNieskonczonosci: { kotwica: KAMERA, zasieg: 2 } }); },
     atmosfera: function (c) { return Sceny().atmosfera(c, roj(), WAR_ATM); },
-    lakaNoc: function (c) { return Sceny().lakaNoc(c, { ksiezyc: Ksiezyc.wysokosc(CHWILA.jd, CHWILA.lat, CHWILA.lon), patrzy: PATRZY, czlowiek: CZLOWIEK }); },
+    // łąka z tarczą Księżyca w jej grupie (kierunek i faza z MoonEphem w chwili sceny, jasny brzeg ku Słońcu)
+    lakaNoc: function (c) {
+      var l = Sceny().lakaNoc(c, { ksiezyc: KS_SCENY, patrzy: PATRZY, czlowiek: CZLOWIEK });
+      l.tarcza = Sceny().tarczaKsiezyca(c, { alt: KS_SCENY.alt, az: KS_SCENY.az, oswietlenie: Ksiezyc.oswietlenie(CHWILA.jd), slonce: SLONCE_SCENY, r: R_TARCZY, powiekszenie: POW_TARCZY });
+      l.grupa.add(l.tarcza.grupa);
+      return l;
+    },
     smugi: function (c) { return Sceny().smugiNaNiebie(c, { r: 220 }); },
     // scena orbit: całe niebo (także pod horyzontem łąki — kamera patrzy w każdą stronę) w czystej nieskończoności,
     // ten sam obrót co łąka; orbity, Ziemia, struga z wpisu roju
@@ -485,6 +530,72 @@
       } };
   }
 
+  /* ---------- Księżyc (krok „ksiezyc”) ---------- */
+  // Kamera obraca się od radiantu do Księżyca (kąt K_KAT z kierunków sceny) i schodzi nisko przed człowieka, po stronie
+  // przeciwnej do Księżyca: w kadrze końcowym tarcza nad głową człowieka, który od tej strony jest w cieniu (sylwetka
+  // pod światło kierunkowe łąki). Kierunek patrzenia biegnie łukiem po sferze (Bézier na sferze przez punkt K_LUK nad
+  // zachodnią stroną nieba), nie przez sam zenit: przy lookAt z pionem +y przejście tuż obok zenitu obraca obraz o 180°
+  // w ułamku sekundy.
+  function nakierunek(h) { var v = Sky.horizonToLocal(h.alt, h.az); return [v.x, v.y, v.z]; }
+  function slerp3(a, b, f) {
+    var om = Math.acos(Math.max(-1, Math.min(1, skal(a, b))));
+    if (om < 1e-9) return a.slice();
+    var sn = Math.sin(om), wa = Math.sin((1 - f) * om) / sn, wb = Math.sin(f * om) / sn;
+    return [a[0] * wa + b[0] * wb, a[1] * wa + b[1] * wb, a[2] * wa + b[2] * wb];
+  }
+  var K_RAD = nakierunek(RADIANT), K_KS = nakierunek(KS_SCENY);
+  var K_KAT = Math.acos(Math.max(-1, Math.min(1, skal(K_RAD, K_KS)))) * 180 / Math.PI;       // ok. 75° (specyfikacja §3.5: 73–75°)
+  var K_LUK = nakierunek({ alt: 55, az: 285 }), K_PUNKTY = 25;
+  var GLOWA = [CZLOWIEK[0], 1.66, CZLOWIEK[2]];          // środek głowy prymitywu człowieka (zjawiska/rysunek.js, czlowiek)
+  // kamera nad najwyższą trawą (źdźbła do 0,8 m, zjawiska/rysunek.js, trawa), głowa i barki człowieka u dołu kadru
+  var K_ODL = 1.0, K_WYS = 0.85, K_FOV = 60, K_KOMP = [-0.2, 0.34];
+  var K_KONIEC = (function () { var w = nakierunek({ alt: 0, az: KS_SCENY.az + 180 }); return [CZLOWIEK[0] + w[0] * K_ODL, K_WYS, CZLOWIEK[2] + w[2] * K_ODL]; })();
+  // tor obchodzi człowieka od wschodu (najbliżej ok. 0,94 m od jego osi), kamera cały czas nad trawą
+  var K_TOR = [KAMERA.slice(), [0.4, 0.95, -0.3], K_KONIEC], K_CEL = [];
+  for (var ik = 0; ik < K_PUNKTY; ik++) {
+    var fk = ik / (K_PUNKTY - 1), dk = slerp3(slerp3(K_RAD, K_LUK, fk), slerp3(K_LUK, K_KS, fk), fk);
+    // cel 226 jednostek przed kamerą (jej położenie w tej chwili przybliżone odcinkiem; różnica kierunku < 0,3°)
+    K_CEL.push(v3(L.mieszaj3(K_TOR[0], K_TOR[2], fk), jedn(dk), R_TARCZY));
+  }
+  // kotwica planszy w kadrze końcowym (NDC kadru 2.39:1: prawo od tarczy, poniżej jej wysokości)
+  var K_PLANSZA = (function () {
+    var F = K_KS, Rt = jedn([-F[2], 0, F[0]]), G = wekt(Rt, F), tv = Math.tan(K_FOV / 2 * Math.PI / 180), th = tv * 2.39;
+    var ndc = [0.08, -0.12];
+    return v3(K_KONIEC, jedn(suma(F, 1, Rt, (ndc[0] - K_KOMP[0]) * th, G, (ndc[1] - K_KOMP[1]) * tv)), 100);
+  })();
+  var KADR_KSIEZYCA = { kamera: K_KONIEC, tarcza: [K_KS[0] * R_TARCZY, K_KS[1] * R_TARCZY, K_KS[2] * R_TARCZY], plansza: K_PLANSZA, glowa: GLOWA, kat: K_KAT };
+  // Plansza „w tym roku”: tekst z zegara silnika (`ctx.teraz()`) — funkcja pełnej godziny zegara, przeliczana, gdy ta
+  // się zmieni (karta otwarta przez dni nie pokazuje minionego maksimum); widoczna, gdy kamera patrzy nie dalej niż 14°
+  // od tarczy. Niebo: z ciemnego (koniec kroku „ile”, noc wybuchu)
+  // płynnie do pełni w pierwszych 3 s — Księżyc wraca.
+  function zbudujKsiezyc(c) {
+    var T = c.THREE, n = c.zestaw('niebo'), tarcza = c.zestaw('lakaNoc').tarcza.tarcza, GODZ = 3600000;
+    var st = { godz: null, tekst: '' };
+    function tekstPlanszy() {
+      var g = Math.floor(c.teraz() / GODZ);
+      if (g !== st.godz) { st.godz = g; st.tekst = planszaWTymRoku(g * GODZ); }
+      return st.tekst;
+    }
+    var kier = new T.Vector3(), doT = new T.Vector3(), PROG = Math.cos(14 * Math.PI / 180);
+    function patrzyNaKsiezyc() {
+      c.kamera.getWorldDirection(kier); tarcza.getWorldPosition(doT).sub(c.kamera.position).normalize();
+      return kier.dot(doT) > PROG;
+    }
+    return {
+      etykiety: [
+        { cel: n.radiant, kotwica: 'lewo', klasa: 'zar', dx: -14, tekst: 'radiant' },
+        etykietaGwiazdy(n, 'Kochab', 'Kochab'),
+        { cel: tarcza, kotwica: 'gora', klasa: 'm', dy: -10, tekst: napisyKadru.tarcza() },
+        { poz: K_PLANSZA, kotwica: 'prawo', klasa: 'w', tekst: function () { return patrzyNaKsiezyc() ? tekstPlanszy() : ''; } }
+      ],
+      krok: function (t, z) {
+        var w = 1 - gladko(t / 3);
+        z.lakaNoc.ustaw({ tlo: TLO.pelnia + (TLO.ciemne - TLO.pelnia) * w, ksiezyc: 1 - w });
+        z.niebo.ustaw({ lm: LM.pelnia + (LM.ciemne - LM.pelnia) * w });
+        z.smugi.pokaz(null, t);
+      } };
+  }
+
   /* =====================================================================
      Kroki
      ===================================================================== */
@@ -498,6 +609,7 @@
   var R8 = 'Wokół Słońca · Sześć stuleci';
   var R9 = 'Wokół Słońca · Ziemia wchodzi w strugę';
   var R10 = 'Łąka pod Warszawą · Ile naprawdę';
+  var R11 = 'Łąka pod Warszawą · Księżyc';
   var R12 = 'Łąka pod Warszawą · Jak spojrzeć samemu';
   var NA_POLNOC = [wPrzod(21, PATRZY, 100), wPrzod(24, PATRZY, 100)];
   var LAKA = ['lakaNoc', 'niebo', 'smugi'];
@@ -692,6 +804,22 @@
       zbuduj: zbudujTrzyNieba
     },
     {
+      klucz: 'ksiezyc', czesc: R11, tytul: 'Księżyc',
+      narracja: [
+        'Sprawca wisi za twoimi plecami. Zadrzyj głowę i poprowadź wzrok przez sam środek nieba na drugą stronę. Tam, wysoko nad południem, świeci Księżyc, tej nocy oświetlony w 98 procentach. Słabych meteorów jest dużo więcej niż jasnych i to one giną w jego poświacie pierwsze.',
+        'W 2026 roku nie ma przed nim ucieczki: świeci całą noc i zachodzi dopiero, gdy już świta. Ale Księżyc co roku jest gdzie indziej. W noc maksimum w 2027 roku jest oświetlony w 21 procentach, w 2028 w 36, w 2029 znów w 97, a w 2030 zaledwie w 5.'
+      ],
+      podpis: 'Ta sama łąka: kadr obraca się od radiantu do Księżyca, a człowiek staje pod światło. Tarcza Księżyca powiększona, nie w skali, jej położenie i faza z obliczeń. Plansza liczy najbliższe maksimum i Księżyc nad Warszawą z zegara urządzenia; liczba smug przy Księżycu to szacunek.',
+      przypisy: [1, 5],
+      scena: 'laka', strefa: null,
+      ujecie: { ruch: 'tilt: kadr obraca się od radiantu łukiem przez środek nieba do Księżyca, kamera schodzi nisko przed człowieka',
+        tor: K_TOR, cel: K_CEL, fov: [49, K_FOV], czas: 12, komp: [[0, 0], K_KOMP] },
+      zestawy: LAKA,
+      dzwiek: { wiatr: 1 },
+      ustaw: ustawPelnie,
+      zbuduj: zbudujKsiezyc
+    },
+    {
       klucz: 'klamra', czesc: R12, tytul: 'Jak spojrzeć samemu',
       narracja: [
         'Wróć na łąkę. Ta sama północ nad lasem, ten sam niecały Mały Wóz. Teraz wiesz, na co patrzysz.',
@@ -753,7 +881,10 @@
     kroki: kroki,
     liczbyKadru: liczbyKadru,
     napisyKadru: napisyKadru,
-    smugaZiarenka: smugaZiarenka
+    smugaZiarenka: smugaZiarenka,
+    miejsce: MIEJSCE,
+    planszaWTymRoku: planszaWTymRoku,
+    kadrKsiezyca: KADR_KSIEZYCA
   };
 
   if (wNode) module.exports = definicja;
