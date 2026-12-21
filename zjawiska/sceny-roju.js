@@ -8,7 +8,8 @@
        z każdego miejsca sceny — przekrój atmosfery ma setki jednostek), a przy kamerze w `kotwica` (oko łąki) tam, gdzie
        niebo łąki (`srodekNieba`: przenikanie w moście nie podwaja gwiazd); `calaSfera: true` = także gwiazdy pod
        horyzontem (scena orbit patrzy w każdą stronę),
-     - lakaNoc(c, { patrzy, ksiezyc, czlowiek? }) → { grupa, czlowiek, cien, wlasneSwiatlo, animuj(t), ustaw({ tlo, ksiezyc, czlowiek }) }:
+     - lakaNoc(c, { patrzy, ksiezyc, czlowiek? }) → { grupa, czlowiek, cien, wlasneSwiatlo, animuj(t), ustaw({ tlo, ksiezyc, czlowiek }) }
+       (poświata nieba wokół Księżyca: poswiataNieba(kąt [°]) × udział Księżyca):
        łąka z kierunkiem patrzenia `patrzy` (azymut [°] jak w SkyMath, wymagany): człowiek stoi twarzą w tę stronę,
        wachlarz trawy leży przed nim. `ksiezyc: { alt, az }` (nad horyzontem) = materiały `matL` w świetle
        kierunkowym z kierunku Księżyca, cień człowieka to ciemna plama długości wzrost / tan(alt) w kierunku
@@ -24,8 +25,9 @@
      - skalaPionowa(kmNaJednostke) → y(km), przekrojAtmosfery(roj, { lat, lon, jd }, o?), smugaNaTorze(przekroj, nr, { v, czas }):
        czyste rachunki przekroju atmosfery (jedna stała skali, wysokości z `ZjawiskaRoje.ATMOSFERA`, tory równoległe
        do radiantu chwili i miejsca, smuga 1:1 = droga v · czas),
-     - atmosfera(c, roj, { lat, lon, jd }, o?) → { grupa, tory, przekroj, kotwice, ustaw({ krycie }), smuga(s, dt), animuj }:
-       przekrój w scenie (grunt, pas świecenia, samolot, stacja, obserwator, tory),
+     - atmosfera(c, roj, { lat, lon, jd }, o?) → { grupa, tory, przekroj, kotwice, ustaw({ krycie, grunt }), smuga(s, dt), animuj }:
+       przekrój w scenie (grunt, pas świecenia, samolot, stacja, obserwator, tory); `grunt` = krycie gruntu, pasa
+       świecenia, ich linii i znaczka obserwatora (płaszczyzna przekroju przy oku), osobno od reszty,
      - makroOkrucha(c, { srodek, ruch, obok, r, ksiezyc? }) → { grupa, okruch, piasek, powietrze, wlasneSwiatlo, ustaw({ krycie, zar, piasek }), animuj(t) }:
        schemat okrucha obok ziarenka piasku i świecącego wokół niego powietrza,
      - geometriaOrbit(roj, { lat, lon, jd }) → czyste rachunki sceny orbit: skala 1 AU = SKALA_ORBIT jednostek, początek
@@ -39,7 +41,8 @@
        wlasneSwiatlo, ustaw(o), animuj(t) }: scena orbit z `geometriaOrbit` (Ziemia w skali z dniem i nocą od Słońca,
        znaczniki stałej wielkości ekranowej tam, gdzie ciało w skali jest mniejsze niż ok. 2 px, orbity jako wstęgi
        w pikselach, odcinek do najbliższego punktu orbity ciała, orbita Księżyca w skali, struga jako cząstki o gęstości
-       malejącej od osi w rurze o średnicy strugi, pasma pyłu między orbitą ciała a strugą). `ustaw(o)` = pełny stan.
+       malejącej od osi w rurze o średnicy strugi, łuk drogi Ziemi przy strudze, pasma pyłu między orbitą ciała a strugą).
+       `ustaw(o)` = pełny stan.
    Własne ShaderMaterial bez chunków logdepthbuf_* (renderer zjawisk nie ma logarithmicDepthBuffer). Wszystko, co scena
    tworzy (geometrie, materiały, światła), wisi w zwracanej grupie — widok zwalnia to przy wyjściu (`zwolnijPrzebieg`).
    Plik przeglądarkowy (`window.ZjawiskaScenyRoju`); w node `require` zwraca te same funkcje (THREE tylko w środku). */
@@ -154,6 +157,13 @@
   }
 
   /* ---------- łąka nocą ---------- */
+  // Poświata nieba od Księżyca (lakaNoc): dwa składniki gaussowskie od kąta do tarczy [°] i ich jasność względna
+  // (przy pełnym udziale Księżyca). Ta sama funkcja w JS (poswiataNieba, test) i w shaderze półsfery.
+  var POSWIATA_NIEBA = { blisko: 0.18, sigma1: 10, daleko: 0.45, sigma2: 24 };
+  function poswiataNieba(katDeg) {
+    var P = POSWIATA_NIEBA, k2 = katDeg * katDeg;
+    return P.blisko * Math.exp(-k2 / (2 * P.sigma1 * P.sigma1)) + P.daleko * Math.exp(-k2 / (2 * P.sigma2 * P.sigma2));
+  }
   function lakaNoc(c, o) {
     var T = c.THREE, g = new T.Group(), los = c.generator(o.ziarno || 1957), ks = o.ksiezyc;
     if (!(typeof o.patrzy === 'number' && isFinite(o.patrzy))) throw new Error('ZjawiskaScenyRoju.lakaNoc: patrzy (azymut [°]) ma być liczbą, jest ' + o.patrzy);
@@ -163,6 +173,21 @@
     var kopula = Rys.kopulaNieba(c, { r: 240, poswiata: null, barwy: { horyzont: 'granat-tlo', lak: 'granat-tlo', zenit: 'granat-tlo', noc: 'pustka' } });
     var uk = kopula.userData.uniformy, zenit0 = uk.uZenit.value.clone();
     g.add(kopula);
+    // poświata nieba wokół Księżyca (przy pełni niebo jest najjaśniejsze przy tarczy): addytywna półsfera tuż przed
+    // kopułą, jasność gaussowsko od kąta do Księżyca — za plecami (kadr na północ, ok. 90° od tarczy) prawie zero
+    var nieboKs = null;
+    if (ks) {
+      var kvN = wektor(ks);
+      nieboKs = new T.Mesh(new T.SphereGeometry(239, 48, 32), new T.ShaderMaterial({ side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+        uniforms: { uKolor: { value: c.kolor('granat') }, uKs: { value: new T.Vector3(kvN[0], kvN[1], kvN[2]) }, uSila: { value: 0 } },
+        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: ['uniform vec3 uKolor; uniform vec3 uKs; uniform float uSila; varying vec3 vP;',
+          'void main(){ vec3 d = normalize(vP); float th = acos(clamp(dot(d, uKs), -1.0, 1.0)) * ' + (1 / RAD).toFixed(6) + ';',   // [°]
+          '  float j = uSila * (' + POSWIATA_NIEBA.blisko.toFixed(4) + ' * exp(-th * th / ' + (2 * POSWIATA_NIEBA.sigma1 * POSWIATA_NIEBA.sigma1).toFixed(4) + ')',
+          '    + ' + POSWIATA_NIEBA.daleko.toFixed(4) + ' * exp(-th * th / ' + (2 * POSWIATA_NIEBA.sigma2 * POSWIATA_NIEBA.sigma2).toFixed(4) + '));',
+          '  if (j < 0.002) discard; gl_FragColor = vec4(uKolor * j, 1.0); }'].join('\n') }));
+      nieboKs.renderOrder = -1; g.add(nieboKs);
+    }
     // światło sceny: Księżyc (kierunkowe z jego kierunku) i słaba poświata nieba
     var swiatlo = null;
     if (ks) {
@@ -200,6 +225,7 @@
         var tlo = u.tlo == null ? 1 : u.tlo, k = ks ? (u.ksiezyc == null ? 1 : u.ksiezyc) : 0;
         uk.uZenit.value.copy(zenit0).multiplyScalar(tlo);
         if (swiatlo) swiatlo.intensity = k;
+        if (nieboKs) { nieboKs.material.uniforms.uSila.value = k; nieboKs.visible = k > 0.001; }
         otoczenie.intensity = 0.05 + 0.09 * k;
         if (mc) mc.opacity = 0.62 * k;
         czlowiek.visible = u.czlowiek !== false;
@@ -223,8 +249,10 @@
     'void main(){ float r2 = dot(vP, vP); if (r2 > 1.0) discard;',
     '  vec3 n = vec3(vP, sqrt(1.0 - r2));',                                  // półkula zwrócona do obserwatora (+z)
     '  float l = smoothstep(-0.04, 0.04, dot(n, uSlonce));',                 // terminator
-    '  float j = l * (0.74 + 0.26 * n.z) * (1.0 - smoothstep(0.93, 1.0, sqrt(r2)));',   // pociemnienie brzegu, gładka krawędź
-    '  if (j < 0.004) discard; gl_FragColor = vec4(uKolor * j, 1.0); }'].join('\n');
+    // pociemnienie brzegu; krawędź tnie discard w połowie dawnego wygaszenia (wygaszenie do czerni dawało na jasnej
+    // poświacie nieba ciemne piksele na obwodzie tarczy)
+    '  float j = l * (0.74 + 0.26 * n.z); if (sqrt(r2) > 0.965 || j < 0.004) discard;',
+    '  gl_FragColor = vec4(uKolor * j, 1.0); }'].join('\n');
   function tarczaKsiezyca(c, o) {
     var nazwa = 'ZjawiskaScenyRoju.tarczaKsiezyca: ';
     function liczbaS(v) { return typeof v === 'number' && isFinite(v); }
@@ -244,7 +272,7 @@
     var bok = Math.hypot(sl.x, sl.y) || 1, ci = 2 * o.oswietlenie - 1, si = Math.sqrt(Math.max(0, 1 - ci * ci));
     uni.uSlonce.value.set(si * sl.x / bok, si * sl.y / bok, ci);
     g.add(tarcza);
-    var pw = Rys.poswiata(c, 'atrament', promien * 14, 0.22);
+    var pw = Rys.poswiata(c, 'atrament', promien * 42, 0.22);      // promień ×3 względem 14 średnic: poświata „sprawcy” (recenzja kinowa r1, P8)
     pw.position.set(kv[0] * (r + 1), kv[1] * (r + 1), kv[2] * (r + 1));
     g.add(pw);
     return { grupa: g, tarcza: tarcza, poswiata: pw, kierunek: kv };
@@ -437,17 +465,19 @@
     return g;
   }
 
-  // atmosfera(c, roj, war, o?) → { grupa, tory, przekroj, kotwice, ustaw({ krycie }), smuga(s, dt), animuj(t) }:
+  // atmosfera(c, roj, war, o?) → { grupa, tory, przekroj, kotwice, ustaw({ krycie, grunt }), smuga(s, dt), animuj(t) }:
   // przekrój `przekrojAtmosfery` w scenie. W płaszczyźnie przekroju: grunt (pas pod y = 0), pas świecenia, znaczki
   // samolotu i stacji (powiększone — w skali są tylko ich wysokości) i obserwator; w przestrzeni: tory (świecący
   // odcinek + gasnące przedłużenie w górę). Płaszczyzna zawiera kierunek radiantu, więc z miejsca obserwatora patrzącego
-  // w radiant znika (widać ją z krawędzi), a zostają tory zbiegające się w radiancie. `ustaw({ krycie })` = pełny stan
-  // (krycie całości, smuga schowana); `smuga(s, dt)` = smuga ze `smugaNaTorze` dt sekund po starcie (dt < 0 albo null:
-  // schowana). Kotwice etykiet: samolot, stacja, pas, obserwator.
+  // w radiant widać ją tylko z krawędzi — a kamera w niej, kołysana oddechem, widzi ją jako klin, który zalewa kadr:
+  // grunt, pas świecenia, ich linie i znaczek obserwatora mają więc osobne krycie `grunt` (wywołujący gasi je, zanim
+  // kamera zejdzie pod tory). `ustaw({ krycie, grunt })` = pełny stan (krycie całości, krycie płaszczyzny przekroju — domyślnie 1 —,
+  // smuga schowana); `smuga(s, dt)` = smuga ze `smugaNaTorze` dt sekund po starcie (dt < 0 albo null: schowana).
+  // Kotwice etykiet: samolot, stacja, pas, obserwator.
   function atmosfera(c, roj, war, o) {
     var T = c.THREE, g = new T.Group(), p = przekrojAtmosfery(roj, war, o), y = p.naScene;
-    var mats = [];                     // [materiał, krycie bazowe]
-    function zMat(m, k) { mats.push([m, k]); return m; }
+    var mats = [];                     // [materiał, krycie bazowe, obiekt płaszczyzny przekroju (krycie `grunt`) albo null]
+    function zMat(m, k, ob) { mats.push([m, k, ob || null]); return m; }
     var uniWstegi = { uRozdz: { value: new T.Vector2(1, 1) } };
     function matWstegi(kolor, szer) {
       var u = { uRozdz: uniWstegi.uRozdz, uSzer: { value: szer }, uKolor: { value: c.kolor(kolor) }, uKrycie: { value: 1 }, uT: { value: -1 }, uCzas: { value: 0 } };
@@ -455,26 +485,27 @@
     }
     var x0 = p.zakres[0], x1 = p.zakres[1];
     function pl(h, Y) { return dodaj(dodaj(p.obserwator, p.poziom, h), [0, 1, 0], Y); }
-    function linia(punkty, kolor, krycie, kreski) {
+    function linia(punkty, kolor, krycie, kreski, plaszczyzna) {
       var l = Rys.linia(c, punkty.map(function (q) { return new T.Vector3(q[0], q[1], q[2]); }), kolor, { krycie: krycie, kreski: kreski, glebia: false });
-      zMat(l.material, krycie); g.add(l); return l;
+      zMat(l.material, krycie, plaszczyzna ? l : null); g.add(l); return l;
     }
     // grunt: pas pod powierzchnią w płaszczyźnie przekroju, krawędź = powierzchnia Ziemi (0 km)
-    var grunt = new T.Mesh(czworokat(T, pl(x0, -p.grunt), pl(x1, -p.grunt), pl(x1, 0), pl(x0, 0)), zMat(Rys.mat(c, 'zloto-tlo', { side: T.DoubleSide, transparent: true }), 1));
-    g.add(grunt);
-    linia([pl(x0, 0), pl(x1, 0)], 'atrament-3', 0.8);
+    function wPlaszczyznie(siatka, krycie) { zMat(siatka.material, krycie, siatka); g.add(siatka); return siatka; }
+    wPlaszczyznie(new T.Mesh(czworokat(T, pl(x0, -p.grunt), pl(x1, -p.grunt), pl(x1, 0), pl(x0, 0)), Rys.mat(c, 'zloto-tlo', { side: T.DoubleSide, transparent: true })), 1);
+    linia([pl(x0, 0), pl(x1, 0)], 'atrament-3', 0.8, null, true);
     // pas świecenia meteorów: blyskKm[0]–blyskKm[1]
-    var pas = new T.Mesh(czworokat(T, pl(x0, p.pas[0]), pl(x1, p.pas[0]), pl(x1, p.pas[1]), pl(x0, p.pas[1])),
-      zMat(Rys.mat(c, 'zar', { side: T.DoubleSide, transparent: true, opacity: 0.07, depthWrite: false, blending: T.AdditiveBlending }), 0.07));
-    g.add(pas);
-    linia([pl(x0, p.pas[0]), pl(x1, p.pas[0])], 'zar', 0.3, [1.2, 1.0]);
-    linia([pl(x0, p.pas[1]), pl(x1, p.pas[1])], 'zar', 0.3, [1.2, 1.0]);
+    wPlaszczyznie(new T.Mesh(czworokat(T, pl(x0, p.pas[0]), pl(x1, p.pas[0]), pl(x1, p.pas[1]), pl(x0, p.pas[1])),
+      Rys.mat(c, 'zar', { side: T.DoubleSide, transparent: true, opacity: 0.07, depthWrite: false, blending: T.AdditiveBlending })), 0.07);
+    linia([pl(x0, p.pas[0]), pl(x1, p.pas[0])], 'zar', 0.3, [1.2, 1.0], true);
+    linia([pl(x0, p.pas[1]), pl(x1, p.pas[1])], 'zar', 0.3, [1.2, 1.0], true);
     // znaczki w płaszczyźnie przekroju (rozmiar umowny, wysokość w skali)
-    function znak(punkty, kolor) {               // trójkąty w układzie (poziom, pion) wokół środka
+    function znak(punkty, kolor, plaszczyzna) {   // trójkąty w układzie (poziom, pion) wokół środka
       var poz = [];
       punkty.forEach(function (q) { var v = dodaj(dodaj([0, 0, 0], p.poziom, q[0]), [0, 1, 0], q[1]); poz.push(v[0], v[1], v[2]); });
       var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(poz), 3));
-      return new T.Mesh(geo, zMat(Rys.mat(c, kolor, { side: T.DoubleSide, transparent: true }), 1));
+      var m = new T.Mesh(geo, Rys.mat(c, kolor, { side: T.DoubleSide, transparent: true }));
+      zMat(m.material, 1, plaszczyzna ? m : null);
+      return m;
     }
     var s = y(12);                                  // rozmiar znaczka [jednostki]
     var samolot = znak([[-0.55 * s, 0], [0.55 * s, 0.06 * s], [0.55 * s, -0.06 * s], [0.05 * s, 0], [-0.2 * s, 0.42 * s], [-0.05 * s, 0],
@@ -486,7 +517,8 @@
       [-0.7 * s, -0.3 * s], [-0.45 * s, -0.3 * s], [-0.45 * s, 0.3 * s], [-0.7 * s, -0.3 * s], [-0.45 * s, 0.3 * s], [-0.7 * s, 0.3 * s],
       [0.45 * s, -0.3 * s], [0.7 * s, -0.3 * s], [0.7 * s, 0.3 * s], [0.45 * s, -0.3 * s], [0.7 * s, 0.3 * s], [0.45 * s, 0.3 * s]], 'granat');
     stacja.position.fromArray(p.stacja); g.add(stacja);
-    var obserwator = znak([[-0.05 * s, 0], [0.05 * s, 0], [0, 0.35 * s]], 'zloto');
+    // znaczek obserwatora stoi w płaszczyźnie przekroju tuż przy oku (kamera spod torów jest w nim): gaśnie z gruntem
+    var obserwator = znak([[-0.05 * s, 0], [0.05 * s, 0], [0, 0.35 * s]], 'zloto', true);
     obserwator.position.fromArray(p.obserwator); g.add(obserwator);
     // tory: świecący odcinek (wstęga) i przedłużenie w górę, gasnące ku końcowi (addytywnie: czerń = przezroczystość)
     var tory = new T.Mesh(geometriaWstegi(T, p.tory.map(function (t) { return t.swiecenie; })), matWstegi('zar', 2.4));
@@ -516,8 +548,11 @@
     var api = { grupa: g, tory: p.tory, przekroj: p, kotwice: kotwice,
       ustaw: function (u) {
         krycie = (u && u.krycie != null) ? Math.max(0, Math.min(1, u.krycie)) : 1;
+        var kg = (u && u.grunt != null) ? Math.max(0, Math.min(1, u.grunt)) : 1;
         mats.forEach(function (mk) {
-          if (mk[0].uniforms) mk[0].uniforms.uKrycie.value = mk[1] * krycie; else mk[0].opacity = mk[1] * krycie;
+          var k = mk[1] * krycie * (mk[2] ? kg : 1);
+          if (mk[0].uniforms) mk[0].uniforms.uKrycie.value = k; else mk[0].opacity = k;
+          if (mk[2]) mk[2].visible = krycie * kg > 0.001;
         });
         g.visible = krycie > 0.001;
         smugi.forEach(function (x) { x.m.visible = false; });
@@ -643,6 +678,8 @@
   var R_SLONCA_KM = 695700;        // promień Słońca [km] (nominalny IAU 2015)
   var KSIEZYC_KM = 384400;         // średnia odległość Ziemia–Księżyc [km]
   var LUK_KATA_AU = 2;             // promień łuku kąta nachylenia przy węźle [AU] (rysunek, nie dana)
+  var LUK_ZIEMI_DEG = 40;          // połowa łuku drogi Ziemi przy strudze [°] (rysunek, nie dana)
+  var ROK_DNI = 365.25636;         // rok gwiazdowy [dni]: łuk drogi Ziemi w dniach ruchu średniego
   function planeta(id) {
     for (var i = 0; i < Eph.REAL_PLANETS.length; i++) if (Eph.REAL_PLANETS[i].id === id) return Eph.REAL_PLANETS[i];
     throw new Error('ZjawiskaScenyRoju.geometriaOrbit: brak planety ' + id + ' w Ephemeris.REAL_PLANETS');
@@ -780,6 +817,7 @@
     // Słońce: kula w skali (świecąca) i znacznik z poświatą
     var gS = new T.Group(); gS.position.fromArray(G.slonce); g.add(gS);
     var kulaS = new T.Mesh(new T.SphereGeometry(G.promienSlonca, 48, 32), Rys.mat(c, 'zar')); gS.add(kulaS);
+    var barwaS = kulaS.material.color.clone();
     var zS = znacznik('zar', 9, G.promienSlonca), zS2 = znacznik('zloto', 34, G.promienSlonca, { krycie: 0.35, miekki: true }); gS.add(zS); gS.add(zS2);
     kotwice.slonce = kotwica(gS, [0, 0, 0]);
     // ciało macierzyste: znacznik (jądro w skali jest niewidoczne), bez warkocza
@@ -881,6 +919,11 @@
     // droga Ziemi w oknie aktywności (od wejścia do wyjścia ze strugi)
     var drogaPkt = []; for (var j3 = 0; j3 <= 60; j3++) drogaPkt.push(G.ziemiaW(G.okno.od + (G.okno.do - G.okno.od) * j3 / 60));
     var lDroga = wstega(drogaPkt, 'granat', 2.6, 1); gR.add(lDroga);
+    // łuk drogi Ziemi ±LUK_ZIEMI_DEG (długości heliocentrycznej, w dniach ruchu średniego) wokół maksimum — droga Ziemi
+    // przy strudze bez dalszej strony orbity
+    var lukPkt = [], dLuk = LUK_ZIEMI_DEG / 360 * ROK_DNI;
+    for (var j4 = 0; j4 <= 80; j4++) lukPkt.push(G.ziemiaW(G.okno.maks - dLuk + 2 * dLuk * j4 / 80));
+    var lLukZiemi = wstega(lukPkt, 'granat', 1.6, 0.75); g.add(lLukZiemi);
     kotwice.strugaWejscie = kotwica(gR, G.wejscie); kotwice.strugaWyjscie = kotwica(gR, G.wyjscie);
     kotwice.strugaDroga = kotwica(gR, drogaPkt[15]);
     // pasma pyłu (schemat): łamane między orbitą ciała a strugą, odsłaniane kolejno, i pasmo, które się zsuwa
@@ -892,12 +935,13 @@
 
     var stan = {};
     var api = { grupa: g, geometria: G, kotwice: kotwice, wlasneSwiatlo: true,
-      ziemia: { grupa: gZ, kula: kulaZ, znacznik: zZ, ksiezyc: ksiez }, slonce: { grupa: gS, kula: kulaS }, cialo: { grupa: gC, znacznik: zC },
+      ziemia: { grupa: gZ, kula: kulaZ, znacznik: zZ, ksiezyc: ksiez, orbita: lOrbZiemi, luk: lLukZiemi }, slonce: { grupa: gS, kula: kulaS }, cialo: { grupa: gC, znacznik: zC },
       najblizej: { grupa: gN, odcinek: lN }, struga: { grupa: gR, pyl: pyl, pasmo: pasmoPylu, droga: lDroga }, slady: { grupa: gP, pasma: pasma, zsuw: lZsuw },
       // Pełny stan sceny (idempotentny): orbity: krycie orbit Ziemi i ciała (0..1), cialoOrbita: dodatkowo orbity ciała,
-      // znaczniki: Słońca i ciała, planeta (rezonansu), strumien, odcinek, kat, struga, ksiezyc: krycie grup (domyślnie orbity
-      // i znaczniki 1, reszta 0); powiekszenie (≥ 1): skala kuli Ziemi; jd: chwila położenia Ziemi (domyślnie chwila
-      // sceny); slady: { odkryte 0..1, zsuw 0..1, zsuwKrycie? } albo null (bez pasm pyłu).
+      // znaczniki: Słońca i ciała, slonce: dodatkowo Słońca (kula i znaczniki; domyślnie 1), planeta (rezonansu), strumien,
+      // odcinek, kat, struga, ksiezyc, lukZiemi (łuk drogi Ziemi ±LUK_ZIEMI_DEG wokół maksimum): krycie grup (domyślnie
+      // orbity i znaczniki 1, reszta 0); powiekszenie (≥ 1): skala kuli Ziemi; jd: chwila położenia Ziemi (domyślnie
+      // chwila sceny); slady: { odkryte 0..1, zsuw 0..1, zsuwKrycie? } albo null (bez pasm pyłu).
       ustaw: function (o) {
         o = o || {};
         function k(v, dom) { return v == null ? dom : Math.max(0, Math.min(1, v)); }
@@ -905,7 +949,10 @@
         ustawWstege(lOrbZiemi, ko); ustawWstege(lOrbCiala, ko * k(o.cialoOrbita, 1));
         if (gJ) { ustawWstege(lOrbPlanety, k(o.planeta, 0)); gJ.visible = k(o.planeta, 0) > 0.001; zJ.material.uniforms.uKrycie.value = k(o.planeta, 0); }
         ustawWstege(lOrbStrumienia, k(o.strumien, 0));
-        [zS, zS2, zC].forEach(function (z) { z.material.uniforms.uKrycie.value = z.userData.baza * k(o.znaczniki, 1); });   // znacznik Ziemi gaśnie sam, gdy widać jej kulę
+        var kS = k(o.slonce, 1);                                       // dodatkowe krycie Słońca (kula i znaczniki)
+        [zS, zS2, zC].forEach(function (z) { z.material.uniforms.uKrycie.value = z.userData.baza * k(o.znaczniki, 1) * (z === zC ? 1 : kS); });   // znacznik Ziemi gaśnie sam, gdy widać jej kulę
+        kulaS.material.color.copy(barwaS).multiplyScalar(kS);
+        ustawWstege(lLukZiemi, k(o.lukZiemi, 0));
         var kn = k(o.odcinek, 0); gN.visible = kn > 0.001; ustawWstege(lN, kn); zN.material.uniforms.uKrycie.value = kn;
         var kk = k(o.kat, 0); gK.visible = kk > 0.001; gK.children.forEach(function (m) { if (m.material) ustawWstege(m, kk); });
         var ks = k(o.struga, 0); gR.visible = ks > 0.001;
@@ -938,7 +985,8 @@
   var API = { niebo: niebo, lakaNoc: lakaNoc, smugiNaNiebie: smugiNaNiebie, nakladkaNaNiebie: nakladkaNaNiebie,
     przeniesKierunek: przeniesKierunek, srodekNieba: srodekNieba, skalaPionowa: skalaPionowa, przekrojAtmosfery: przekrojAtmosfery,
     smugaNaTorze: smugaNaTorze, atmosfera: atmosfera, makroOkrucha: makroOkrucha, KM_NA_JEDNOSTKE: KM_NA_JEDNOSTKE,
-    geometriaOrbit: geometriaOrbit, orbity: orbity, SKALA_ORBIT: SKALA_ORBIT, tarczaKsiezyca: tarczaKsiezyca, SREDNICA_KSIEZYCA: SREDNICA_KSIEZYCA };
+    geometriaOrbit: geometriaOrbit, orbity: orbity, SKALA_ORBIT: SKALA_ORBIT, tarczaKsiezyca: tarczaKsiezyca, SREDNICA_KSIEZYCA: SREDNICA_KSIEZYCA,
+    poswiataNieba: poswiataNieba };
   if (wNode) module.exports = API;
   else root.ZjawiskaScenyRoju = API;
 })(typeof self !== 'undefined' ? self : this);

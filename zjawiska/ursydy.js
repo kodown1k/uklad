@@ -55,6 +55,7 @@
   var OKNO_CZEKANIA = 3 * 3600; // ile nocy [s] przeszukać, czekając na pierwszą widoczną smugę
   var KAMERA = [0, 1.0, -4.2], CZLOWIEK = [1.6, 0, 0];   // statyw za plecami człowieka, niżej niż jego głowa
   var PATRZY = 0;               // azymut kadru łąki [°, SkyMath]: północ, w stronę radiantu nad lasem
+  var ILE_START = { alt: 21, az: 356 };   // pierwszy kadr kroku „ile” — i kierunek, w którym kończy się „struga” (most)
   // Człowiek na łące = prymityw `czlowiek` z zjawiska/rysunek.js postawiony w CZLOWIEK: stoi na y = 0, czubek głowy na
   // 1,66 + 0,12 m, najdalej od osi sięgają barki (0,21 · 1,15 m). Strefa kroków łąki (kontrakt kina: kamera poza nią, także
   // w przejściach filmu, które obchodzą ją po łuku) = kula opisana na walcu wokół jego osi; test mierzy prymityw.
@@ -264,6 +265,8 @@
      ===================================================================== */
   // Plakietka w prawym dolnym rogu kadru (nad lasem na północnym wschodzie, pod Wielkim Wozem; z dala od człowieka).
   var PLAKIETKA = wPrzod(6, 38, 120);
+  // W kroku „skad” kadr unosi się w radiant (41°): plakietka na 6° zjeżdżała na dolną krawędź, więc wisi wyżej.
+  var PLAKIETKA_SKAD = wPrzod(14, 38, 120);
   function etykietaGwiazdy(n, nazwa, tekst, widac) {      // n = zestaw `niebo`
     return { tekst: widac ? function (t) { return widac(t) ? tekst : ''; } : tekst, cel: n.gwiazda(nazwa), kotwica: 'prawo', klasa: 'm', dx: 4 };
   }
@@ -312,7 +315,7 @@
     function widacRadiant(t) { return st.zd && t >= st.zd.wstecz + 1.4; }
     return { grupa: g,
       etykiety: [
-        { poz: PLAKIETKA, kotwica: 'lewo', klasa: 'w', tekst: function (t) {
+        { poz: PLAKIETKA_SKAD, kotwica: 'lewo', klasa: 'w', tekst: function (t) {
           if (!st.zd) return '';
           var u = Math.max(0, Math.min(st.D, t - st.zd.nakladka)), ile = st.lista.filter(function (s) { return s.t <= t; }).length;
           var godz = zegar(NAKLADKA.jd0 + u * st.M / 86400);
@@ -395,8 +398,10 @@
   // z boku toru: składowa widoku prostopadła do torów (ślad okrucha biegnie wtedy w poprzek kadru)
   MAKRO.bok = jedn(v3(MAKRO.widok, Rk, -(MAKRO.widok[0] * Rk[0] + MAKRO.widok[1] * Rk[1] + MAKRO.widok[2] * Rk[2])));
   // Pierwsze ujęcie kończy się, patrząc tam, gdzie patrzy makro (cel wspólny, kamera na tej samej prostej): dojazd
-  // w drugie ujęcie jest wtedy czystym najazdem, bez obrotu.
-  var Z_OKO = v3(OKO, Rk, -0.4), Z_CEL = v3(MAKRO.srodek, MAKRO.obok, MAKRO.r * 1.6), Z_OS = jedn(v3(Z_CEL, Z_OKO, -1));
+  // w drugie ujęcie jest wtedy czystym najazdem, bez obrotu. Kamera cofa się poziomo (od radiantu): poza ujęcia stoi
+  // nad gruntem (y = 0,02; cofanie wzdłuż osi torów sprowadzało ją do y = −0,24). Oddech kamery (siła 0,0035 · ok. 21
+  // = 0,075 na oś) kołysze ją jednak o kilka setnych także pod powierzchnię — płaszczyznę przekroju i tak gasi `grunt: 0`.
+  var Z_OKO = v3(OKO, Hk, -0.4), Z_CEL = v3(MAKRO.srodek, MAKRO.obok, MAKRO.r * 1.6), Z_OS = jedn(v3(Z_CEL, Z_OKO, -1));
   var Z_FOV = 50, Z_KOMP = [0.15, 0.35];    // kadr szwu na radiancie: koniec obu ujęć „ziarenko” i cały odjazd „wstecz”
   var GORA_MAKRO = jedn(v3(GORA, Z_OS, -Z_OS[1]));                     // „w górę” kadru makro (pion bez składowej wzdłuż osi)
   function blisko(c) {                                                  // 0 = kamera przy torach, 1 = przy okruchu (makro)
@@ -408,14 +413,26 @@
     return [etykietaGwiazdy(gw, 'Kochab', 'Kochab'), etykietaGwiazdy(gw, 'Polaris', 'Polarna'),
       { cel: gw.radiant, kotwica: 'lewo', klasa: 'zar', dx: -14, tekst: 'radiant' }];
   }
+  // Płaszczyzna przekroju (grunt, pas świecenia, ich linie, znaczek obserwatora) gaśnie, gdy kamera schodzi pod tory —
+  // od odległości GRUNT_GASNIE[1] od oka do GRUNT_GASNIE[0] (w filmie i w krokach to ostatnie ok. 4 s ujęcia
+  // „atmosfera”) — i nie wraca w „ziarenko”: kamera przy oku stoi w tej płaszczyźnie, a oddech (siła 0,0035 · 100 na
+  // oś, |przesunięcie| ≤ 0,61 < GRUNT_GASNIE[0]) rozwierałby ją w klin przez pół kadru. Funkcja położenia kamery.
+  var GRUNT_GASNIE = [0.8, 3.6];
+  function gruntPrzekroju(poz) { return gladko((Math.hypot(poz[0] - OKO[0], poz[1] - OKO[1], poz[2] - OKO[2]) - GRUNT_GASNIE[0]) / (GRUNT_GASNIE[1] - GRUNT_GASNIE[0])); }
   function zbudujPrzekroj(c) {
-    var K = liczbyKadru(), kw = c.zestaw('atmosfera').kotwice;
+    var K = liczbyKadru(), kw = c.zestaw('atmosfera').kotwice, st = { grunt: 1 };
+    function wPlaszczyznie(tekst) { return function () { return st.grunt > 0.5 ? tekst : ''; }; }
     return { etykiety: [
       { cel: kw.samolot, kotwica: 'prawo', klasa: 'w', dx: 10, tekst: napisyKadru.samolot(K) },
       { cel: kw.stacja, kotwica: 'gora', klasa: 'w', tekst: napisyKadru.stacja(K) },
-      { cel: kw.pas, kotwica: 'srodek', klasa: 'zar', tekst: napisyKadru.pas(K) },
-      { cel: kw.obserwator, kotwica: 'dol', klasa: 'm', dy: 4, tekst: 'ty, na łące' }
-    ].concat(etykietyNieba(c)) };
+      { cel: kw.pas, kotwica: 'srodek', klasa: 'zar', tekst: wPlaszczyznie(napisyKadru.pas(K)) },
+      { cel: kw.obserwator, kotwica: 'dol', klasa: 'm', dy: 4, tekst: wPlaszczyznie('ty, na łące') }
+    ].concat(etykietyNieba(c)),
+      krok: function (t, z) {
+        var k = c.kamera.position;
+        st.grunt = gruntPrzekroju([k.x, k.y, k.z]);
+        z.atmosfera.ustaw({ grunt: st.grunt });
+      } };
   }
   // Krok „ziarenko”: smuga 1:1 na torze (kotwica `smuga`), potem makro okrucha (drugie ujęcie) i świecące powietrze
   // (kotwica `zar`). Przekrój gaśnie, gdy kamera dojeżdża do okrucha, a makro się pojawia — funkcja położenia kamery
@@ -437,7 +454,7 @@
         st.b = blisko(c);
         st.zar = zd ? gladko((t - zd.zar) / 3.5) : 0;
         st.piasek = 1 - st.zar;
-        z.atmosfera.ustaw({ krycie: 1 - st.b });
+        z.atmosfera.ustaw({ krycie: 1 - st.b, grunt: 0 });
         z.atmosfera.smuga(SMUGA, zd ? t - zd.smuga : null);
         m.ustaw({ krycie: st.b, zar: st.zar, piasek: st.piasek });
         m.animuj(t);
@@ -489,7 +506,14 @@
   // Struga: kamera prostopadle do osi strugi i do drogi Ziemi (obie w pełnej długości, przecinają się pod kątem cięcia).
   var S_TS = jedn(v3(GEO.punktStrumienia(GEO.nuStrugi + 0.2), GEO.punktStrumienia(GEO.nuStrugi - 0.2), -1));
   var S_SRODEK = v3(GEO.wejscie, v3(GEO.wyjscie, GEO.wejscie, -1), 0.5), S_WIDOK = jedn(wekt(S_TS, T_TZ)).map(function (x) { return -x; });
-  var S_JAZDA = 14;                   // czas przejazdu Ziemi przez strugę w kadrze [s] (dni aktywności przyspieszone)
+  // Powrót na łąkę wzdłuż osi radiantu (specyfikacja §5.3): łuk kamery wokół drogi Ziemi (oś T_TZ — Ziemia przez cały
+  // łuk przejeżdża w poprzek kadru) kończy się, patrząc w kierunek pierwszego kadru „ile” (scena orbit jest obrócona do
+  // nieba łąki, więc to ten sam kierunek i te same gwiazdy): most na łąkę obraca kadr tylko o resztę kąta.
+  var S_ILE = (function () { var v = Sky.horizonToLocal(ILE_START.alt, ILE_START.az), d = [v.x, v.y, v.z]; return jedn(v3(d, T_TZ, -skal(d, T_TZ))); })();
+  var S_LUK = [-12, Math.atan2(skal(T_TZ, wekt(S_WIDOK, S_ILE)), skal(S_WIDOK, S_ILE)) * 180 / Math.PI], S_PUNKTY = 5, S_ODL = [3.7, 3.25];
+  // czas przejazdu Ziemi przez strugę w kadrze [s] (dni aktywności przyspieszone): od kotwicy `jazda` („Ziemia wjeżdża
+  // w strugę 17 grudnia”) Ziemia dojeżdża do „26 grudnia”, zanim lektor skończy to zdanie i zanim zacznie się most na łąkę
+  var S_JAZDA = 5.0;
   // Sześć stuleci: od widoku całości (pętla ciała i orbita Jowisza) do przerwy z kroku „tuż obok”, w której pasma pyłu
   // zsuwają się z pętli komety na drogę Ziemi.
 
@@ -530,6 +554,14 @@
         z.orbity.ustaw({ planeta: 1, cialoOrbita: 1, strumien: 0.6 * zsuw, slady: { odkryte: pyl, zsuw: zsuw, zsuwKrycie: pyl } });
       } };
   }
+  // Stan sceny orbit w kroku „struga” w chwili t kroku: z drogi Ziemi zostaje tylko łuk przy strudze — dalsza strona
+  // orbity (przecinała dolną tercję kadru) gaśnie w pierwszych 2 s (addytywnie: orbita · (1 − w) + łuk · w, więc łuk
+  // świeci równo) —, a Słońce jest przygaszone (najjaśniejszym punktem kadru ma być struga, nie Słońce bez etykiety).
+  var S_SLONCE = 0.3, S_ORBITA = 0.6;
+  function stanStrugi(t, jd) {
+    var w = gladko(t / 2);
+    return { struga: 1, strumien: 0.5, orbity: S_ORBITA * (1 - w), lukZiemi: S_ORBITA * w, slonce: S_SLONCE, cialoOrbita: 0, powiekszenie: POW_ZIEMI, jd: jd };
+  }
   function zbudujStruge(c) {
     var K = liczbyKadru(), kw = c.zestaw('orbity').kotwice, ok = GEO.okno;
     return { etykiety: [et(kw.strugaWejscie, napisyKadru.strugaWejscie(K), 'granat', 'dol', 0, 10), et(kw.strugaWyjscie, napisyKadru.strugaWyjscie(K), 'granat', 'dol', 0, 10),
@@ -537,7 +569,7 @@
       et(kw.pasmo, napisyKadru.pasmo(K), 'zar', 'lewo', -12), et(kw.ziemia, 'Ziemia', 'granat', 'gora', 0, -8)],
       krok: function (t, z, zd) {
         var f = zd ? gladko((t - zd.jazda) / S_JAZDA) : 0.5;
-        z.orbity.ustaw({ struga: 1, strumien: 0.5, orbity: 0.6, cialoOrbita: 0, powiekszenie: POW_ZIEMI, jd: ok.od + (ok.do - ok.od) * f });
+        z.orbity.ustaw(stanStrugi(t, ok.od + (ok.do - ok.od) * f));
       } };
   }
 
@@ -597,8 +629,9 @@
       etykiety: [
         { cel: n.radiant, kotwica: 'lewo', klasa: 'zar', dx: -14, tekst: 'radiant' },
         etykietaGwiazdy(n, 'Kochab', 'Kochab'),
-        { cel: tarcza, kotwica: 'gora', klasa: 'm', dy: -10, tekst: napisyKadru.tarcza() },
-        { poz: K_PLANSZA, kotwica: 'prawo', klasa: 'w', tekst: function () { return patrzyNaKsiezyc() ? tekstPlanszy() : ''; } }
+        // na poświacie Księżyca (sceny-roju.js, poswiataNieba): klasa z ciemnym cieniem, odsunięta od rdzenia blasku w bok
+        { cel: tarcza, kotwica: 'prawo', klasa: 'w na-blasku', dx: 48, tekst: napisyKadru.tarcza() },
+        { poz: K_PLANSZA, kotwica: 'prawo', klasa: 'w plansza', tekst: function () { return patrzyNaKsiezyc() ? tekstPlanszy() : ''; } }
       ],
       krok: function (t, z) {
         var w = 1 - gladko(t / 3);
@@ -701,7 +734,7 @@
       scena: 'atmosfera', strefa: null,
       przejscie: 'dojazd',
       // kadr od początku obejmuje radiant (niżej z lewej) i tor smugi (wyżej z prawej): smuga zawsze w kadrze, w filmie i w krokach
-      ujecie: { ruch: 'zoom: spod torów kadr wolno zacieśnia się na torze, po którym przeleci smuga (kamera cofa się wzdłuż osi torów)', tor: [OKO, Z_OKO],
+      ujecie: { ruch: 'zoom: spod torów kadr wolno zacieśnia się na torze, po którym przeleci smuga (kamera cofa się poziomo; bez oddechu nad gruntem)', tor: [OKO, Z_OKO],
         cel: Z_CEL, fov: [55, Z_FOV], czas: 14, komp: Z_KOMP },
       // drugie ujęcie: makro okrucha (obok ziarenka piasku), trzecie w jego ruchu — kamera obchodzi okruch z boku toru,
       // a na końcu wraca na linię wzroku obserwatora i kończy się kadrem, od którego zaczyna „wstecz” (kierunek Z_OS, FOV
@@ -713,7 +746,7 @@
       zestawy: ['gwiazdy', 'atmosfera'],
       film: { wersy: [1, 3, 4] },                                  // kotwice: smuga (1), drugie ujęcie (3), żar (4)
       zdarzenia: { smuga: { wers: 1, po: 0.8 }, zar: { wers: 4, po: 1.0 } },   // smuga pod „wpada w powietrze z prędkością”, żar pod „Widzisz powietrze”
-      ustaw: function (c, z) { z.atmosfera.ustaw({}); },
+      ustaw: function (c, z) { z.atmosfera.ustaw({ grunt: 0 }); },
       zbuduj: zbudujZiarenko
     },
     {
@@ -790,7 +823,9 @@
         fov: [40, 36], czas: 24, komp: [0, 0] },
       zestawy: ORBITY,
       film: { wersy: [0, 4, 5] },
-      zdarzenia: { pyl: { wers: 0, po: 0.5 }, zsuw: { wers: 4, po: 0.5 } },   // pasma od „zostawia za sobą pył”, zsuwanie od „Jego pętla powoli się zsuwa”
+      // pasma od „zostawia za sobą pył” (w nagraniu 4,8–6,7 s wersu, w tempie tekstu wers trwa 5,4 s), zsuwanie od
+      // „Jego pętla powoli się zsuwa”
+      zdarzenia: { pyl: { wers: 0, po: 4.4 }, zsuw: { wers: 4, po: 0.5 } },
       ustaw: function (c, z) { z.orbity.ustaw({ planeta: 1, slady: { odkryte: 0, zsuw: 0, zsuwKrycie: 0 } }); },
       zbuduj: zbudujStulecia
     },
@@ -805,12 +840,15 @@
       przypisy: [1, 6],
       scena: 'orbity', strefa: [0, 0, 0, GEO.strugaPromien],
       przejscie: 'dojazd',
-      ujecie: { ruch: 'arc: wolny łuk z boku strugi, Ziemia przejeżdża przez nią w poprzek kadru',
-        tor: [-12, 0, 12].map(function (a, i) { return v3(S_SRODEK, obrocWokol(S_WIDOK, T_TZ, a), -[3.7, 3.45, 3.25][i]); }), cel: S_SRODEK, fov: 36, czas: 22, komp: [0, 0] },
+      ujecie: { ruch: 'arc: wolny łuk wokół drogi Ziemi — od boku strugi do kierunku nieba łąki; Ziemia przejeżdża przez strugę w poprzek kadru',
+        tor: Array.from({ length: S_PUNKTY }, function (_, i) {
+          var f = i / (S_PUNKTY - 1);
+          return v3(S_SRODEK, obrocWokol(S_WIDOK, T_TZ, S_LUK[0] + (S_LUK[1] - S_LUK[0]) * f), -(S_ODL[0] + (S_ODL[1] - S_ODL[0]) * f));
+        }), cel: S_SRODEK, fov: 36, czas: 22, komp: [0, 0] },
       zestawy: ORBITY,
       film: { wersy: [0, 1, 2] },
       zdarzenia: { jazda: { wers: 2, po: 0 } },                    // Ziemia rusza pod „Ziemia wjeżdża w strugę 17 grudnia”
-      ustaw: function (c, z) { z.orbity.ustaw({ struga: 1, strumien: 0.5, orbity: 0.6, cialoOrbita: 0, powiekszenie: POW_ZIEMI, jd: GEO.okno.od }); },
+      ustaw: function (c, z) { z.orbity.ustaw(stanStrugi(0, GEO.okno.od)); },
       zbuduj: zbudujStruge
     },
     {
@@ -824,7 +862,7 @@
       przypisy: [1, 3, 10],
       scena: 'laka', strefa: STREFA_CZLOWIEKA,
       przejscie: 'most',                                          // z nieba orbit (całe, w nieskończoności) na to samo niebo łąki
-      ujecie: statyw('pan: statyw, kadr przesuwa się wolno wzdłuż lasu', wPrzod(21, 356, CEL_LAKI), wPrzod(22, 4, CEL_LAKI), 49),
+      ujecie: statyw('pan: statyw, kadr przesuwa się wolno wzdłuż lasu', wPrzod(ILE_START.alt, ILE_START.az, CEL_LAKI), wPrzod(22, 4, CEL_LAKI), 49),
       zestawy: LAKA,
       film: { wersy: [2, 3, 5] },                                  // kotwice trzech nieb
       zdarzenia: { ciemne: { wers: 2, po: 0.3 }, pelnia: { wers: 3, po: 0.3 }, wybuch: { wers: 5, po: 0.3 } },
@@ -979,6 +1017,8 @@
     pochodzenie: 'Na podstawie artykułu „Ursydy: pył komety, która tędy nie przechodzi” (opowiedział Bajarz, 20 grudnia 2026). Liczby pochodzą ze źródeł wymienionych wyżej i z obliczeń, które da się powtórzyć.',
     zrodla: zrodla,
     lektor: LEKTOR,         // nagrania lektora w zjawiska/lektor/ursydy/ (ZjawiskaLogika.zrodloLektora: źródło na każdym hoście)
+    // zakończenie filmu (recenzja kinowa r1, P1): 4 s kadru po ostatnim wersie, potem 2 s do czerni
+    film: { zakonczenie: { trzymaj: 4, czern: 2 } },
     roj: ROJ,
     dane: { niebo: 'geo/sky-data.json' },
     chwila: CHWILA,
@@ -990,6 +1030,10 @@
     miejsce: MIEJSCE,
     planszaWTymRoku: planszaWTymRoku,
     kadrKsiezyca: KADR_KSIEZYCA,
+    oko: OKO.slice(),
+    plakietkaSkad: PLAKIETKA_SKAD.slice(),   // kotwica plakietki nakładki w kroku „skad” (test D3)
+    jazdaStrugi: S_JAZDA,               // czas przejazdu Ziemi przez strugę od kotwicy `jazda` [s] (test P4)
+    gruntPrzekroju: gruntPrzekroju,     // krycie płaszczyzny przekroju w kroku „atmosfera” z położenia kamery (test B1)
     czlowiek: { pozycja: CZLOWIEK.slice(), strefa: STREFA_CZLOWIEKA.slice() },
     // wersy do nagrania lektora [{ id, tekst, wymowa }] (scripts/gen-lektor.mjs, scripts/odsluch-lektor.mjs)
     wszystkieWersy: function () { return L.wersyDoNagran(definicja); }

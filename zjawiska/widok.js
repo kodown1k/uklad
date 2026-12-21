@@ -3,7 +3,15 @@
    Odpowiada za: zakładki „Układ Słoneczny | Zjawiska naukowe”, listę zjawisk z rejestru, leniwe ładowanie
    pliku zjawiska, nawigację po krokach (klawisze / przyciski / kropki / hash) oraz KINO:
      - kadr 2.39:1 z pasami liczonymi z okna (telefon w pionie: kadr pełny), napisy zdanie po zdaniu w dolnym pasie,
-       plansza tytułu w górnym, UI znikające po ~3 s bezruchu,
+       plansza tytułu w górnym; UI (pasek, nawigacja) znika po ~3 s bezruchu — w krokach tylko po ruchu myszy
+       (klawiatura i dotyk: zostaje), w seansie także po dotyku i klawiszu (obudzUI); nawigacja kroków dzieli dolny pas
+       z napisami tylko w krokach i tylko przy wysokim pasie — w seansie i przy niskim pasie (L.nawigacjaWKadrze, klasa
+       zj-nav-w-kadrze) leży na kadrze, w prawym dolnym rogu nad paskiem postępu, w jednym wierszu bez kropek, a napisy
+       mają cały pas (najwęższy pas mieści dwa wiersze i etykietę ramki; progi pasów liczy L.pasyKina z rozmiaru czcionki
+       dokumentu i szerokości okna); na wąskim kadrze (telefon poziomo, L.nawigacjaMala, klasa zj-nav-mala) nawigacja to
+       strzałki i „n / N”, a etykiety sceny ją omijają, dopóki jest widoczna (przeszkodyEtykiet → L.rozsunEtykiety);
+       górny pas niższy niż pasek + plansza (L.planszaCiasna, klasa zj-plansza-ciasna) dostaje planszę w jednym
+       wierszu pod paskiem, bez kreski — nic nie wchodzi w kadr ani pod tytuł zjawiska w pasku,
      - kamerę REŻYSEROWANĄ: każdy krok ma `ujecie` (tor Catmull-Rom, cel, FOV, czas, kompozycja, przechył,
        dolly zoom); płynny dojazd między krokami tej samej „sceny”, cięcie przez czerń przy zmianie sceny,
        oddech kamery; OrbitControls = tryb „rozejrzyj się” (przeciągnięcie albo `O`; Dalej/Wstecz wznawia reżyserię),
@@ -20,7 +28,9 @@
        rozstrzygnięciu pobrania (karta startu z napisem „Wczytuję lektora…”, silnik dźwięku już w geście), na osi
        `osCzasuFilmu(def, { dlugosc: 'skrot', czasy: GeologiaLektor.aktualne(wersyDoNagran(def), czasy.json) })` — wersy
        z nagraniem aktualnym trwają nagranie + pauza lektora, nieaktualne idą w tempie tekstu bez głosu (jedno
-       console.warn z ich liczbą — `nieaktualneNagrania`). Oś liczy się raz, na starcie filmu: wers, którego MP3 nie
+       console.warn z ich liczbą — `nieaktualneNagrania`). Napis wersu z nagraniem gaśnie KINO.NAPIS_PO_GLOSIE po końcu
+       nagrania, gdy nie przejmuje go następny wers (pole `gasnie` wersu osi → indeksNapisu; recenzja kinowa r1, P7);
+       film bez lektora i tryb kroków trzymają ostatni wers jak dawniej. Oś liczy się raz, na starcie filmu: wers, którego MP3 nie
        doszło w trakcie filmu, trwa tyle co nagranie i idzie w ciszy z napisem. Błąd albo limit pobrania: oś z tekstu i jedno `console.warn('Zjawiska: lektor
        niedostępny (…)')`. Odtwarzacz (GeologiaLektor.utworz) tylko w filmie z dźwiękiem, na AudioContext silnika
        (`{ wyjscie: silnik.wejscie }`, głos obok podkładu): co klatkę `planuj(wersyLektora(os, krok, czasy), 1)`,
@@ -29,14 +39,25 @@
        i zmianie mistrza zegara, a także gdy zegar filmu przyciął skok mistrza (rozjazd > 0,1 s), `przygotuj`
        bieżącego kroku na starcie i po przewinięciu, następnego przy 30% bieżącego; `zwolnij()` przed `silnik.zamknij()`.
        Smoke ze źródłem (deklaracja albo hak): oś z nagrań bez odtwarzacza i bez AudioContext (marker po zbudowaniu osi). Tryb kroków bez lektora.
-       Stan: `Zjawiska.stan().film.lektor` → { stan, grajace, poziom, roznica } albo null (bez odtwarzacza; roznica =
-       zegar odtwarzacza − film.t [s], null bez zegara, np. w pauzie); `Zjawiska.stan().lektor` → { stan } albo null —
+       Stan: `Zjawiska.stan().film.lektor` → { stan, grajace, poziom, roznica, kotwice } albo null (bez odtwarzacza; roznica =
+       zegar odtwarzacza − film.t [s], null bez zegara, np. w pauzie; `roznica`, `film.t` i `dzwiek.czas` w stan() pochodzą
+       z tej samej klatki — zegaryKlatki; przed pierwszą klatką filmu i po każdym przewinięciu, do następnej klatki,
+       odczyt na żywo; kotwice = liczba `kotwicz` od utworzenia odtwarzacza — na starcie filmu z dźwiękiem
+       i po ponownym włączeniu dźwięku liczy od nowa; w biegu bez zdarzeń nie rośnie, a kotwica w każdej klatce znaczy
+       rozjazd, którego `roznica` nie widzi, bo zegar() przez WYPRZEDZENIE po kotwicy stoi na jej chwili);
+       `Zjawiska.stan().lektor` → { stan } albo null —
        czy odtwarzacz istnieje, niezależnie od filmu (zwolnienie po wyjściu).
 
    WŁASNY renderer, scena i kamera na własnym <canvas> — nic nie trafia do sceny solar.js.
    Gdy `Zjawiska.aktywny === true`, pętla `animate` w solar.js nie renderuje (strażnik na jej początku).
 
-   Kontrakt pliku zjawiska: `Zjawiska.rejestruj({ id, tytul, zrodla, pochodzenie, zestawy, kroki, dane?, lektor? })`
+   Kontrakt pliku zjawiska: `Zjawiska.rejestruj({ id, tytul, zrodla, pochodzenie, zestawy, kroki, dane?, lektor?, film? })`
+     film = { zakonczenie: { trzymaj, czern } } — zakończenie filmu (recenzja kinowa r1, P1; sprawdza sprawdzZjawisko):
+       po ostatnim wersie kadr trzyma się `trzymaj` s (nie krócej niż dawny koniec ostatniego kroku; ruch kamery
+       i oddech trwają, napis zgaszony), potem obraz i podkład gasną do czerni przez `czern` s (osCzasuFilmu wydłuża
+       ostatni krok i daje `os.zakonczenie`, więc pasek postępu, `calosc` i nagranie MP4 je obejmują;
+       ZjawiskaLogika.czernZakonczenia → czerń klatki i mikserFilmu), a po czerni film wraca do kroków cięciem pod
+       czernią (bez dojazdu kamery), która gaśnie po KINO.CZERN. Bez pola: oś, obraz i dźwięk jak dawniej.
      lektor = { glos, atrybucja[] } — deklaracja nagrań w zjawiska/lektor/<id>/ (czasy.json + MP3, publiczne; test rejestru
        pilnuje, że pole ⇔ czasy.json i głos się zgadza); `zrodla` ma wtedy pozycję o głosie z dosłowną atrybucją.
      dane = { nazwa: 'ścieżka.json' } — pliki JSON pobierane po rejestracji, ZANIM zjawisko się otworzy (ładowanie czeka
@@ -106,6 +127,7 @@
   var tGlob = 0, tKrok = 0;      // czas animacji [s], skalowany tempem (prefers-reduced-motion = wolniej)
   var tReal = 0, tNapisy = 0, tDojazd = 0;   // czas rzeczywisty: oddech kamery, napisy, dojazd między ujęciami
   var kadr = { tryb: 'kino', x: 0, y: 0, w: 1, h: 1, pasGora: 0, pasDol: 0 };
+  var pasy = null;               // progi pasów kadru z L.pasyKina (rozmiar czcionki dokumentu, szerokość okna)
   var rezyseria = true;          // false = użytkownik się rozgląda (OrbitControls)
   var zrodloDojazdu = null;      // stan kamery, z którego płynnie dojeżdżamy do nowego ujęcia (null = cięcie)
   var ciecie = null;             // { n, zegar } — trwające cięcie przez czerń
@@ -123,6 +145,7 @@
   var lektor = null;             // { id, baza, obietnica, wynik } — czasy.json zjawiska w tym otwarciu (wynik: {baza, czasyJson, czasy} | null)
   var czekaStart = null;         // { p } — start filmu czeka na czasy.json (drugi klik nie startuje drugiego filmu)
   var odtw = null, odtwKrok = -1;   // odtwarzacz lektora (GeologiaLektor) — tylko z silnikiem; krok, dla którego przygotowano następny
+  var odtwKotwice = 0;              // wywołania odtw.kotwicz od utworzenia tego odtwarzacza (stan().film.lektor.kotwice)
   var smoke = false, smokeT = null, smokeTeraz = null, gotowosc = null;
   var TERAZ_SMOKE = Date.UTC(2026, 11, 19, 12);   // zegar zjawiska w smoke bez `&data=`
   var mqRuch = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -130,6 +153,7 @@
   var wek = null, wek2 = null;
   var palety = {};
   var ciszaZegar = 0;
+  var zegaryKlatki = null;       // { t, audio, roznica } — zegary filmu, dźwięku i lektora odczytane w tej samej klatce
   var fps = { n: 0, t0: 0, wart: 0, slabe: 0 };
   var jakosc = 'pelna';          // 'pelna' (pass obrazu, DPR ≤ 2) | 'oszczedna' (zwykły render, DPR 1) — spada sama przy < 28 kl./s
 
@@ -326,12 +350,17 @@
   // Geometria kadru z rozmiaru okna → zmienne CSS + rozmiar renderera.
   function dopasuj() {
     var W = el.korzen.clientWidth || window.innerWidth, H = el.korzen.clientHeight || window.innerHeight;
-    kadr = L.kadrKinowy(W, H);
+    // progi pasów z rozmiaru czcionki dokumentu (rem) i szerokości okna (vw w krojach napisów) — M1
+    pasy = L.pasyKina(parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, window.innerWidth || W);
+    kadr = L.kadrKinowy(W, H, pasy);
     var st = el.korzen.style;
     st.setProperty('--kadr-y', kadr.y + 'px'); st.setProperty('--kadr-h', kadr.h + 'px');
     st.setProperty('--kadr-x', kadr.x + 'px'); st.setProperty('--kadr-w', kadr.w + 'px');
     st.setProperty('--pas-gora', kadr.pasGora + 'px'); st.setProperty('--pas-dol', kadr.pasDol + 'px');
     el.korzen.classList.toggle('zj-pelny', kadr.tryb === 'pelny');
+    el.korzen.classList.toggle('zj-nav-w-kadrze', L.nawigacjaWKadrze(kadr, pasy));   // B2: niski pas → napisy dostają cały pas
+    el.korzen.classList.toggle('zj-nav-mala', L.nawigacjaMala(kadr));               // wąski kadr: nawigacja ze strzałek
+    el.korzen.classList.toggle('zj-plansza-ciasna', L.planszaCiasna(kadr, pasy));   // D11: niski górny pas → plansza w jednym wierszu pod paskiem
     ustawTrybNapisow();
     if (!gl || !(kadr.w > 0 && kadr.h > 0)) return;
     gl.renderer.setSize(kadr.w, kadr.h, false);
@@ -431,13 +460,23 @@
       if (ly < 2) ly = 2;
       e.r.x = lx; e.r.y = ly; e.r.w = e.szer; e.r.h = e.wys; prost[i] = e.r;
     }
-    var ulozone = L.rozsunEtykiety(prost, { w: w, h: h });       // etykiety nie nachodzą na siebie (kamera się rusza)
+    var ulozone = L.rozsunEtykiety(prost, { w: w, h: h, przeszkody: przeszkodyEtykiet() });   // etykiety nie nachodzą na siebie ani na małą nawigację
     for (i = 0; i < etAkt.length; i++) {
       e = etAkt[i];
       if (!ulozone[i]) { e.el.style.opacity = 0; continue; }
       e.el.style.opacity = krycie;
       e.el.style.transform = 'translate(' + ulozone[i].x.toFixed(1) + 'px,' + ulozone[i].y.toFixed(1) + 'px)';
     }
+  }
+
+  // Mała nawigacja (wąski kadr, zj-nav-mala) leży na kadrze: dopóki jest widoczna, etykiety ją omijają (prostokąt
+  // w układzie kadru). Na szerokim kadrze bez zmian — nawigacja zajmuje tam róg, a UI w seansie się chowa.
+  function przeszkodyEtykiet() {
+    var k = el.korzen.classList;
+    if (!k.contains('zj-nav-mala') || k.contains('zj-cisza') || k.contains('zj-pelny') || !(film || k.contains('zj-nav-w-kadrze'))) return null;
+    var n = el.dalej.parentNode, r = n.getBoundingClientRect(), s = el.canvas.getBoundingClientRect();
+    if (!(r.width > 0)) return null;
+    return [{ x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }];
   }
 
   /* ---------- przyrząd: słupki względem zera (bez liczb — wielkości umowne) ---------- */
@@ -510,7 +549,7 @@
       el.napisy.appendChild(p);
       return p;
     });
-    napisy.h = lista ? lista.map(function (w) { return { start: w.start, koniec: w.koniec }; }) : L.harmonogramNapisow(wersy.map(function (w) { return w.tekst; }));
+    napisy.h = lista ? lista.map(function (w) { return { start: w.start, koniec: w.koniec, gasnie: w.gasnie }; }) : L.harmonogramNapisow(wersy.map(function (w) { return w.tekst; }));
     napisy.idx = -1;
     el.napisy.scrollTop = 0;
   }
@@ -545,7 +584,8 @@
     } else el.ramka.hidden = true;
     el.pPodpis.textContent = k.podpis;
     el.przypisy.textContent = (k.przypisy && k.przypisy.length) ? 'Źródła tego kroku: ' + k.przypisy.map(function (x) { return '[' + x + ']'; }).join(' ') : '';
-    el.licznik.textContent = 'Krok ' + n + ' / ' + m;
+    var slowo = document.createElement('span'); slowo.className = 'zj-licznik-slowo'; slowo.textContent = 'Krok ';
+    el.licznik.replaceChildren(slowo, document.createTextNode(n + ' / ' + m));
     el.wstecz.disabled = n <= 1; el.dalej.disabled = n >= m;
     var kr = el.kropki.children;
     for (var i = 0; i < kr.length; i++) {
@@ -726,8 +766,9 @@
   // Seans = film zjawiska (spec 2026-11-19-zjawiska-film-design): jeden zegar filmu napędza zawartość kroków, kamerę
   // (logika.pozaFilmu), czerń i napisy — deterministycznie, więc pauza i przewijanie nie rozjeżdżają obrazu.
   // `t0` = chwila startu [s]; bez niej film zaczyna od bieżącego kroku (na ostatnim — od początku).
-  // `bezPowrotu` = wyjście z widoku (nie wracaj do ujęcia kroku).
-  function ustawSeans(wl, t0, bezPowrotu) {
+  // `bezPowrotu` = wyjście z widoku (nie wracaj do ujęcia kroku). `zCzerni` = naturalny koniec filmu z zakończeniem:
+  // obraz stoi w czerni (krycie 1 z osi), krok wraca CIĘCIEM pod czernią i dopiero potem czerń gaśnie (KINO.CZERN + CSS).
+  function ustawSeans(wl, t0, bezPowrotu, zCzerni) {
     wl = !!wl && !!biez;
     if (!wl && czekaStart) { czekaStart = null; kartaCzeka(false); uzgodnijDzwiek(); }   // start czekający odwołany: jego silnik też
     else if (wl && czekaStart) return;          // start już czeka na czasy.json lektora (drugi klik nie startuje drugiego)
@@ -750,14 +791,21 @@
       zrodloDojazdu = null;
       przewinFilm(t, true);
       uzgodnijDzwiek();
+      obudzUI();                                  // seans: UI zniknie po 3 s bezruchu (także bez myszy)
     } else if (film) {
+      var zCz = !!zCzerni && !bezPowrotu && !!biez && !!biez.pokazany;
       film = null;
       napisCzerni(null);
       uzgodnijDzwiek();
+      if (zCz) el.czern.classList.add('on');      // czerń zostaje (klasa) po zdjęciu krycia z osi
       el.czern.style.opacity = '';
       if (post) post.zwolnijDrugi();
       el.postep.replaceChildren(document.createElement('i'));
-      if (!bezPowrotu && biez && biez.pokazany) wejdzWScene(biez.krok, true);   // z powrotem w krokach: płynny dojazd do ujęcia kroku
+      if (zCz) {                                  // zakończenie: krok pod czernią cięciem, potem czerń gaśnie
+        wejdzWScene(biez.krok, false);
+        ciecie = { n: biez.krok, zegar: setTimeout(function () { ciecie = null; el.czern.classList.remove('on'); }, ograniczonyRuch() ? 30 : L.KINO.CZERN * 1000) };
+      } else if (!bezPowrotu && biez && biez.pokazany) wejdzWScene(biez.krok, true);   // z powrotem w krokach: płynny dojazd do ujęcia kroku
+      obudzUI();                                  // kroki: UI wraca (bez myszy zostaje widoczne)
     }
   }
   // Ustaw zegar filmu; zawartość kroku przełącza się od razu (klatka dociągnie kamerę i czerń z osi czasu).
@@ -919,16 +967,20 @@
     if (!window.GeologiaLektor || !silnik.wejscie) return;
     var n = film.nagrania;
     odtw = window.GeologiaLektor.utworz(L.adresyNagran(n.baza, n.czasyJson), n.czasyJson, silnik.ctx, { wyjscie: silnik.wejscie });
+    odtwKotwice = 0;
     kotwiczLektor();
     odtwKrok = -1;
     odtw.przygotuj(idsLektora(L.lokalizujFilm(film.os, film.t).i));
   }
   function zwolnijOdtwarzacz() { if (odtw) { odtw.zwolnij(); odtw = null; } }
   // chwila filmu ↔ głos: odtwarzacz wiąże kotwicę z currentTime + WYPRZEDZENIE, zegar filmu z currentTime — stąd + WYPRZEDZENIE
-  function kotwiczLektor() { odtw.kotwicz(film.t + window.GeologiaLektor.WYPRZEDZENIE); }
+  function kotwiczLektor() { odtwKotwice++; odtw.kotwicz(film.t + window.GeologiaLektor.WYPRZEDZENIE); }
+  function roznicaLektora() { var z = odtw.zegar(); return z == null ? null : z - film.t; }
+  // `roznica` z ostatniej klatki (ten sam film.t co w stan().film.t); przed pierwszą klatką filmu i po każdym
+  // przewinięciu (film.t ≠ t klatki) do następnej klatki — na żywo
   function stanLektora() {
-    var z = odtw.zegar();
-    return { stan: odtw.stan(), grajace: odtw.grajace(), poziom: silnik.poziomLektora(), roznica: z == null ? null : z - film.t };
+    var k = zegaryKlatki && film && zegaryKlatki.t === film.t ? zegaryKlatki : null;
+    return { stan: odtw.stan(), grajace: odtw.grajace(), poziom: silnik.poziomLektora(), roznica: k ? k.roznica : roznicaLektora(), kotwice: odtwKotwice };
   }
   // co klatkę (z planujDzwiek): wersy bieżącego i następnego kroku z horyzontem 1 s; następny krok dekodowany przy 30%
   function planujLektor(lok) {
@@ -993,7 +1045,8 @@
     el.korzen.classList.remove('zj-cisza');
     if (ciszaZegar) clearTimeout(ciszaZegar);
     ciszaZegar = 0;
-    if (smoke || tryb !== 'prezentacja' || kadr.tryb === 'pelny' || !maMysz || !el.panel.hidden) return;
+    // w krokach UI chowa się tylko po ruchu myszy; w seansie także po dotyku i klawiszu (recenzja kinowa r1, B2)
+    if (smoke || tryb !== 'prezentacja' || kadr.tryb === 'pelny' || (!maMysz && !film) || !el.panel.hidden) return;
     ciszaZegar = setTimeout(function () {
       var a = document.activeElement;
       if (a && /^(BUTTON|A|SUMMARY)$/.test(a.tagName) && el.korzen.contains(a) && a.matches(':focus-visible')) return;   // fokus klawiatury na kontrolce: UI zostaje
@@ -1027,6 +1080,9 @@
     if (film) { el.czern.style.opacity = String(opis.obraz.czern); napisCzerni(opis.napis); }
     rysuj(p, opis, wolno);
     if (film && silnik) planujDzwiek(p, opis.lok);
+    // zegary tej klatki obok siebie (stan(): film.t, dzwiek.czas, film.lektor.roznica) — czytane razem, bez rozjazdu
+    // o przerwę między klatką a odczytem (sondy porównują je z tolerancją jednej–dwóch klatek)
+    if (film) zegaryKlatki = { t: film.t, audio: silnik ? silnik.teraz() : null, roznica: odtw ? roznicaLektora() : null };
     if (!smoke) przygotujNastepny(p, p.pokazany - 1, opis.tKrok / opis.czasKroku);
     obrazKlatki = opis.obraz;
     rzutujEtykiety(tKrok, opis.obraz.etykiety);
@@ -1035,7 +1091,8 @@
       pokazNapis(tNapisy);
       if (film) {
         el.postep.firstElementChild.style.width = (Math.min(1, film.t / film.os.calosc) * 100).toFixed(2) + '%';
-        if (film.t >= film.os.calosc) ustawSeans(false);       // koniec filmu: zostajemy na ostatnim kroku
+        // koniec filmu: zostajemy na ostatnim kroku; z zakończeniem — z czerni, cięciem na ujęcie kroku
+        if (film.t >= film.os.calosc) ustawSeans(false, null, false, !!film.os.zakonczenie);
       }
     }
     Z.klatki = (Z.klatki || 0) + 1;
@@ -1083,7 +1140,7 @@
     var c = czasy(lok.i), zPassem = !!post && jakosc === 'pelna';
     var obraz = lok.przejscie
       ? L.obrazPrzejscia(lok.przejscie.typ, lok.przejscie.f, lok.przejscie.do - 1, lok.przejscie.do, zPassem)
-      : L.obrazJednej(lok.i);
+      : L.obrazJednej(lok.i, L.czernZakonczenia(os, film.t));      // zakończenie filmu: czerń narasta do 1 (bez niego 0)
     return { tKrok: c.tKrok, tGlob: film.t, dt: dt, u: c.u, poza: rezyseria ? L.pozaFilmu(p.def, os, film.t) : null, obraz: obraz, czasy: czasy, lok: lok,
       czasKroku: os.kroki[lok.i].koniec - os.kroki[lok.i].start,
       napis: lok.przejscie ? os.kroki[lok.przejscie.do].przejscie.napis : null };
@@ -1229,7 +1286,7 @@
   Z.stan = function () {
     return { tryb: tryb, id: biez && tryb === 'prezentacja' ? biez.def.id : null, krok: biez ? biez.krok : 0, pokazany: biez ? biez.pokazany : 0,
       liczba: biez ? biez.def.kroki.length : 0, tween: !!zrodloDojazdu || !!ciecie, ciecie: !!ciecie, rezyseria: rezyseria,
-      seans: !!film, pauza: !!(film && film.pauza), dzwiek: silnik ? { stan: silnik.ctx.state, mistrz: !!(film && film.mistrz), czas: silnik.teraz(), akcenty: silnik.zagrane } : null, obraz: obrazKlatki ? { sceny: obrazKlatki.sceny.length, miks: obrazKlatki.miks, warp: obrazKlatki.warp, czern: obrazKlatki.czern, etykiety: obrazKlatki.etykiety } : null, film: film ? { t: film.t, calosc: film.os.calosc, krok: biez && biez.pokazany, lektor: odtw ? stanLektora() : null } : null, lektor: odtw ? { stan: odtw.stan() } : null, dron: dronGra, u: Z.u || 0, napis: napisy.idx, wersow: napisy.h.length, cisza: el.korzen.classList.contains('zj-cisza'),
+      seans: !!film, pauza: !!(film && film.pauza), dzwiek: silnik ? { stan: silnik.ctx.state, mistrz: !!(film && film.mistrz), czas: zegaryKlatki && film && zegaryKlatki.t === film.t && zegaryKlatki.audio != null ? zegaryKlatki.audio : silnik.teraz(), akcenty: silnik.zagrane } : null, obraz: obrazKlatki ? { sceny: obrazKlatki.sceny.length, miks: obrazKlatki.miks, warp: obrazKlatki.warp, czern: obrazKlatki.czern, etykiety: obrazKlatki.etykiety } : null, film: film ? { t: film.t, calosc: film.os.calosc, krok: biez && biez.pokazany, lektor: odtw ? stanLektora() : null } : null, lektor: odtw ? { stan: odtw.stan() } : null, dron: dronGra, u: Z.u || 0, napis: napisy.idx, wersow: napisy.h.length, cisza: el.korzen.classList.contains('zj-cisza'),
       kadr: { tryb: kadr.tryb, x: kadr.x, w: kadr.w, h: kadr.h, y: kadr.y }, post: !!post && jakosc === 'pelna', jakosc: jakosc, fps: Math.round(fps.wart), klatki: Z.klatki || 0,
       kamera: gl ? { poz: gl.kamera.position.toArray(), fov: stanKamery.fov, komp: stanKamery.komp } : null };
   };

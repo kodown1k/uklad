@@ -166,12 +166,23 @@
      ===================================================================== */
   var KINO = {
     PROPORCJA: 2.39,          // format kadru (CinemaScope)
-    PAS_MIN: 76,              // najwęższy pas letterboxu [px] — musi zmieścić napisy / UI
+    // Progi pasów [px] dla rem 16 px (PAS_MIN od okna ≥ 1209 px, NAV przy każdym, PLANSZA_WYS od ≥ 1329 px) — domyślne,
+    // gdy widok nie poda pasów z pasyKina (testy, node);
+    // widok liczy je z rozmiaru czcionki dokumentu i szerokości okna (recenzja kinowa r1, B2: kadr mieści napis, M1: przy
+    // rem 20 px progi w pikselach ucinały wersy). PAS_MIN = najwęższy pas: dwa wiersze napisu + etykieta wersu ramki
+    // + odstęp, nie mniej niż pasek + wiersz planszy; NAV = nawigacja kroków w przepływie pasa dolnego; PLANSZA_WYS =
+    // plansza rozdziału w dwóch wierszach z kreską. Było PAS_MIN 76: napis dwuwierszowy miał 32 px obok nawigacji.
+    PAS_MIN: 84,
+    NAV: 44,
+    PASEK: 52,                // górny pasek z przyciskami [px] (zjawiska.css: --zj-pasek, w pikselach)
+    NAV_MALA_DO: 1000,        // kadr węższy [px] → nawigacja na kadrze ze strzałek (nawigacjaMala)
+    PLANSZA_WYS: 71,
     FOV_MAX: 75,              // sufit FOV (dolly zoom nie rozciąga kadru w rybie oko)
     NAPIS_MIN: 2.2,           // najkrótszy czas wersu bez nagrania [s]
     NAPIS_NA_ZNAK: 0.062,     // czas czytania na znak [s]
     NAPIS_ROZBIEG: 0.9,       // stały narzut na wers [s]
     PAUZA_LEKTORA: 0.35,      // oddech po nagranym wersie: wers trwa tyle co nagranie plus ta pauza [s]
+    NAPIS_PO_GLOSIE: 1.5,     // film z lektorem: napis wersu z nagraniem gaśnie tyle po końcu nagrania, gdy nie ma po nim wersu [s]
     ODDECH_PO_NAPISACH: 2.5,  // seans: chwila na sam obraz po ostatnim wersie [s]
     DOJAZD: 1.6,              // płynne przejście kamery między krokami tej samej sceny [s]
     CZERN: 0.5,               // połowa cięcia przez czerń [s]
@@ -181,20 +192,56 @@
     ROZCIAGNIECIE_MAX: 1.8
   };
 
+  // Kroje z zjawiska.css (w rem, `vw` jako ułamek szerokości okna) — z nich pasyKina; test stylu pilnuje zgodności z CSS.
+  var KROJE = {
+    NAPIS: [1.02, 0.0175, 1.34], NAPIS_WIERSZ: 1.42,     // .zj-napisy: clamp(1.02rem, 1.75vw, 1.34rem)/1.42
+    ETYKIETA: 0.7 * 1.6,                                 // .zj-napisy .zj-net: 0,7rem / 1,6 (wers ramki)
+    ODSTEP_NAPISU: 5,                                    // [px] luz napisu od krawędzi pasa
+    NAV_REM: 0.7 + 2 * 0.65, NAV_PX: 2 + 10,             // .zj-nav button: 0,7rem/1, padding 0,65rem, ramka 1px; .zj-stopka: 10px pod spodem
+    TYTUL: [1.3, 0.025, 2.1], TYTUL_WIERSZ: 1.1,         // .zj-plansza h2: clamp(1.3rem, 2.5vw, 2.1rem)/1.1
+    GLOWA: 0.7 * 1.4, ODSTEP_TYTULU: 0.25, KRESKA: 0.55, // głowa rozdziału (.zj-brew), margines tytułu, kreska pod tytułem
+    TYTUL_CIASNY: 1.25                                   // tytuł planszy w jednym wierszu (zj-plansza-ciasna)
+  };
+  function _klamra(a, v, b) { return Math.max(a, Math.min(v, b)); }
+  // Progi pasów kadru z rozmiaru czcionki dokumentu `rem` [px] i szerokości okna `vw` [px] (podaje widok; logika bez DOM).
+  function pasyKina(rem, vw) {
+    rem = rem > 0 ? rem : 16; vw = vw > 0 ? vw : 1920;
+    var K = KROJE, napis = _klamra(K.NAPIS[0] * rem, K.NAPIS[1] * vw, K.NAPIS[2] * rem) * K.NAPIS_WIERSZ;
+    var tytul = _klamra(K.TYTUL[0] * rem, K.TYTUL[1] * vw, K.TYTUL[2] * rem) * K.TYTUL_WIERSZ;
+    var pasNapisu = Math.ceil(2 * napis + K.ETYKIETA * rem + K.ODSTEP_NAPISU);
+    var wierszPlanszy = Math.ceil(K.TYTUL_CIASNY * rem * K.TYTUL_WIERSZ + 4);
+    return {
+      pasMin: Math.max(pasNapisu, KINO.PASEK + wierszPlanszy),
+      nav: Math.ceil(K.NAV_REM * rem + K.NAV_PX),
+      plansza: Math.ceil((K.GLOWA + K.ODSTEP_TYTULU + K.KRESKA) * rem + tytul + 1 + 4)
+    };
+  }
   // Kadr z rozmiaru okna. Poziomo: zawsze 2.39:1 z czarnymi pasami (napisy w dolnym; przy niskim oknie pasy też po bokach). Telefon w pionie: kadr pełny
   // (bez letterboxu), a pod nim strefa tekstu — narracja nie może zniknąć.
-  function kadrKinowy(w, h) {
+  // `pasy` (pasyKina) — progi z czcionki i okna; bez nich KINO.PAS_MIN.
+  function kadrKinowy(w, h, pasy) {
     w = Math.max(0, Math.floor(w) || 0); h = Math.max(0, Math.floor(h) || 0);
     if (w < h) {
       var gora = Math.min(52, h), kh = Math.max(0, Math.min(Math.round(h * 0.42), h - gora));
       return { tryb: 'pelny', x: 0, y: gora, w: w, h: kh, pasGora: gora, pasDol: h - gora - kh };
     }
-    var pas = Math.min(KINO.PAS_MIN, Math.floor(h / 2));
+    var pas = Math.min(pasy && pasy.pasMin > 0 ? pasy.pasMin : KINO.PAS_MIN, Math.floor(h / 2));
     var wys = Math.max(0, Math.min(Math.round(w / KINO.PROPORCJA), h - 2 * pas));
     var szer = Math.min(w, Math.round(wys * KINO.PROPORCJA));      // niskie, szerokie okno: pasy także po bokach — kadr zostaje 2.39:1
     var pg = Math.floor((h - wys) / 2);
     return { tryb: 'kino', x: Math.floor((w - szer) / 2), y: pg, w: szer, h: wys, pasGora: pg, pasDol: h - wys - pg };
   }
+  // Nawigacja kroków poza pasem dolnym, na dolnej krawędzi kadru (recenzja kinowa r1, B2): w kadrze kinowym, gdy pas
+  // nie mieści nawigacji i napisu (nav + pasMin z `pasy`, bez nich KINO.NAV + KINO.PAS_MIN). W seansie nawigacja wychodzi
+  // z pasa zawsze (zjawiska.css, klasa zj-film); telefon w pionie (kadr pełny) ma tekst pod kadrem i nawigację w przepływie.
+  function _pasy(pasy) { return { pasMin: pasy && pasy.pasMin > 0 ? pasy.pasMin : KINO.PAS_MIN, nav: pasy && pasy.nav > 0 ? pasy.nav : KINO.NAV, plansza: pasy && pasy.plansza > 0 ? pasy.plansza : KINO.PLANSZA_WYS }; }
+  function nawigacjaWKadrze(kadr, pasy) { var p = _pasy(pasy); return !!kadr && kadr.tryb === 'kino' && kadr.pasDol < p.pasMin + p.nav; }
+  // Plansza rozdziału w jednym wierszu (recenzja kinowa r1, D11): górny pas kadru kinowego niższy niż pasek z przyciskami
+  // + plansza w dwóch wierszach — inaczej tytuł z kreską wchodził w kadr, a głowa rozdziału pod tytuł zjawiska w pasku.
+  // Mała nawigacja (strzałki i „n / N”) na wąskim kadrze kinowym — telefon poziomo; nawigacja z opisami zajęłaby tam
+  // ponad 5% kadru (recenzja kinowa r1, B2/C1).
+  function nawigacjaMala(kadr) { return !!kadr && kadr.tryb === 'kino' && kadr.w < KINO.NAV_MALA_DO; }
+  function planszaCiasna(kadr, pasy) { return !!kadr && kadr.tryb === 'kino' && kadr.pasGora < KINO.PASEK + _pasy(pasy).plansza; }
   // Ujęcia są komponowane dla 2.39:1; węższy kadr trzyma POZIOMY kąt widzenia (nic nie wypada bokami).
   function fovDlaProporcji(fov, aspekt, bazowa) {
     var b = bazowa || KINO.PROPORCJA;
@@ -294,10 +341,14 @@
     var t = 0;
     return zdania.map(function (z) { var o = { start: t, koniec: t + czasCzytania(z) }; t = o.koniec; return o; });
   }
+  // Po końcu ostatniego wersu zostaje on na ekranie — chyba że ma chwilę `gasnie` (wers z nagraniem lektora, oś filmu:
+  // koniec nagrania + KINO.NAPIS_PO_GLOSIE; recenzja kinowa r1, P7) i ta minęła: wtedy -1 (pusto). Harmonogram kroków
+  // i oś z tekstu nie mają `gasnie`, więc zachowują się jak dawniej.
   function indeksNapisu(h, t) {
     if (!h.length) return -1;
     for (var i = 0; i < h.length; i++) if (t < h[i].koniec) return i;
-    return h.length - 1;
+    var o = h[h.length - 1];
+    return o.gasnie != null && t >= o.gasnie ? -1 : h.length - 1;
   }
   function czasKroku(zdania) {
     var h = harmonogramNapisow(zdania);
@@ -313,8 +364,12 @@
      Wejście: prostokąty {x,y,w,h} w kolejności ważności (null = etykieta niewidoczna). Pierwsza zostaje; każda
      następna, jeśli nachodzi na już ułożone, jest przesuwana TYLKO w pionie o najmniejszy skok, który kończy kolizję. */
   function _nachodza(a, b, luz) { return a.x < b.x + b.w + luz && b.x < a.x + a.w + luz && a.y < b.y + b.h + luz && b.y < a.y + a.h + luz; }
+  // `granice.przeszkody` = prostokąty, których etykiety nie zakrywają (np. nawigacja na kadrze); same się nie ruszają,
+  // a etykieta bez miejsca w pionie szuka go w poziomie (tylko z przeszkodami — bez nich układ jak dawniej).
   function rozsunEtykiety(prost, granice) {
-    var ulozone = [], out = [], LUZ = 2, H = granice && granice.h > 0 ? granice.h : Infinity;
+    var ulozone = (granice && granice.przeszkody || []).filter(Boolean).map(function (q) { return { x: q.x, y: q.y, w: q.w, h: q.h }; });
+    var out = [], LUZ = 2, H = granice && granice.h > 0 ? granice.h : Infinity, Wd = granice && granice.w > 0 ? granice.w : Infinity;
+    var przeszkody = ulozone.length > 0;
     for (var i = 0; i < prost.length; i++) {
       var p = prost[i];
       if (!p) { out.push(null); continue; }
@@ -322,12 +377,25 @@
       var kandydaci = [r.y];
       for (var j = 0; j < ulozone.length; j++) { kandydaci.push(ulozone[j].y + ulozone[j].h + LUZ + 1, ulozone[j].y - r.h - LUZ - 1); }
       kandydaci.sort(function (a, b) { return Math.abs(a - p.y) - Math.abs(b - p.y); });
+      var wolne = false;
       for (var k = 0; k < kandydaci.length; k++) {
         var y = kandydaci[k];
         if (y < 0 || y + r.h > H) continue;
         var kol = false;
         for (var m = 0; m < ulozone.length && !kol; m++) kol = _nachodza({ x: r.x, y: y, w: r.w, h: r.h }, ulozone[m], LUZ);
-        if (!kol) { r.y = y; break; }
+        if (!kol) { r.y = y; wolne = true; break; }
+      }
+      // z przeszkodami (nawigacja na kadrze): gdy w pionie nie ma miejsca, etykieta przesuwa się w poziomie na swojej wysokości
+      if (!wolne && przeszkody) {
+        var xs = [];
+        for (var q = 0; q < ulozone.length; q++) xs.push(ulozone[q].x - r.w - LUZ - 1, ulozone[q].x + ulozone[q].w + LUZ + 1);
+        xs.sort(function (a, b) { return Math.abs(a - p.x) - Math.abs(b - p.x); });
+        for (var c = 0; c < xs.length; c++) {
+          if (xs[c] < 0 || xs[c] + r.w > Wd) continue;
+          var kx = false;
+          for (var m2 = 0; m2 < ulozone.length && !kx; m2++) kx = _nachodza({ x: xs[c], y: p.y, w: r.w, h: r.h }, ulozone[m2], LUZ);
+          if (!kx) { r.x = xs[c]; r.y = p.y; break; }
+        }
       }
       ulozone.push(r); out.push(r);
     }
@@ -473,11 +541,14 @@
   }
   // Wersy rozpisane w czasie od chwili t0 (harmonogram napisów): [{tekst, ramka, zrodlo, id?, start, koniec}].
   // Wers z nagraniem (`czasy[id] > 0`) trwa nagranie + KINO.PAUZA_LEKTORA, pozostałe jak czasCzytania; kolejne stoją jeden za drugim.
+  // Wers z nagraniem niesie też `gasnie` = koniec nagrania + KINO.NAPIS_PO_GLOSIE (indeksNapisu: napis ostatniego wersu
+  // kroku nie wisi w ciszy po głosie); wers bez nagrania pola nie ma (obiekt jak dawniej).
   function rozpiszWersy(wersy, t0, czasy) {
     var acc = 0;   // suma od 0 i dopiero + t0 — bit w bit jak dawne t0 + harmonogramNapisow
     return wersy.map(function (w) {
       var n = czasNagrania(czasy, w.id), dur = n ? n + KINO.PAUZA_LEKTORA : czasCzytania(w.tekst);
       var o = { tekst: w.tekst, ramka: w.ramka, zrodlo: w.zrodlo, start: t0 + acc, koniec: t0 + (acc + dur) };
+      if (n) o.gasnie = t0 + (acc + n + KINO.NAPIS_PO_GLOSIE);
       if (w.id != null) o.id = w.id;
       acc += dur;
       return o;
@@ -576,7 +647,37 @@
         ruch: { start: ruchStart, czas: ruchCzas }, drugie: drugie, ton: tony[i] });
       t = koniec;
     }
-    return { dlugosc: dl, kroki: out, calosc: t, lektor: lektor };
+    var wynik = { dlugosc: dl, kroki: out, calosc: t, lektor: lektor }, zk = zakonczenieFilmu(def);
+    if (zk && out.length) {
+      // zakończenie (recenzja kinowa r1, P1): ostatni krok trwa dłużej — kadr trzyma się `trzymaj` s po ostatnim wersie
+      // (nie krócej niż dawny koniec kroku: ruch kamery i oddech po napisach zostają), potem czerń przez `czern` s
+      var ost = out[out.length - 1], ow = ost.wersy[ost.wersy.length - 1], poWersie = ow ? ow.koniec : ost.start;
+      var czernOd = Math.max(ost.koniec, poWersie + zk.trzymaj);
+      if (ow && ow.gasnie == null) ow.gasnie = ow.koniec;   // napis zgaszony w zakończeniu także na osi z tekstu
+      ost.koniec = czernOd + zk.czern;
+      wynik.calosc = ost.koniec;
+      wynik.zakonczenie = { trzymaj: zk.trzymaj, czern: zk.czern, poWersie: poWersie, czernOd: czernOd, koniec: ost.koniec };
+    }
+    return wynik;
+  }
+  // Zakończenie filmu z definicji: `def.film.zakonczenie = { trzymaj: s ≥ 0, czern: s > 0 }` → ta para albo null (bez
+  // deklaracji film kończy się jak dawniej: na końcu ostatniego kroku, bez czerni). Zła wartość = wyjątek.
+  function _zakonczenieZle(zk) {
+    return !zk || typeof zk !== 'object' || Array.isArray(zk) || !(typeof zk.trzymaj === 'number' && isFinite(zk.trzymaj) && zk.trzymaj >= 0) ||
+      !(typeof zk.czern === 'number' && isFinite(zk.czern) && zk.czern > 0);
+  }
+  function zakonczenieFilmu(def) {
+    var zk = def && def.film && def.film.zakonczenie;
+    if (zk == null) return null;
+    if (_zakonczenieZle(zk)) throw new Error('osCzasuFilmu: film.zakonczenie ma być { trzymaj: s ≥ 0, czern: s > 0 }, jest ' + JSON.stringify(zk));
+    return { trzymaj: zk.trzymaj, czern: zk.czern };
+  }
+  // Krycie czerni zakończenia w chwili t filmu: 0 przed `czernOd` i w filmie bez zakończenia, potem rośnie monotonicznie
+  // (wygładzone) do 1 na końcu filmu. Obraz (czerń klatki) i dźwięk (mikserFilmu) gasną razem.
+  function czernZakonczenia(os, t) {
+    var z = os && os.zakonczenie;
+    if (!z || !(t > z.czernOd)) return 0;
+    return wygladz((t - z.czernOd) / (z.koniec - z.czernOd));
   }
   // Ile wersów ma wpis w czasy.json, ale nagranie nie jest aktualne (`aktualne` = GeologiaLektor.aktualne(wersy, czasyJson)):
   // te wersy film pokazuje napisem w tempie tekstu, bez głosu (widok ostrzega raz, gdy > 0). Wers bez wpisu się nie liczy.
@@ -778,9 +879,10 @@
     var kw = def.kroki[lokalizujFilm(os, t + DZWIEK.WIATR_PRZED).i];
     var p = lok.przejscie, st = p ? stanPrzejscia(p.typ, p.f) : null, zd = K[lok.i].zdarzenia;
     var cisza = (p && K[p.do].przejscie.cisza) || (zd && zd.cisza != null && t >= zd.cisza && t < zd.cisza + DZWIEK.CISZA);
+    var cz = czernZakonczenia(os, t);        // zakończenie filmu: podkład gaśnie razem z obrazem (bez zakończenia 0)
     return {
-      glosnosc: cisza ? 0 : DZWIEK.MASTER * (os.lektor ? DZWIEK.POD_LEKTOREM : 1),
-      filtr: DZWIEK.FILTR * (1 - 0.85 * (st ? st.czern : 0)),
+      glosnosc: cisza ? 0 : DZWIEK.MASTER * (os.lektor ? DZWIEK.POD_LEKTOREM : 1) * (1 - cz),
+      filtr: DZWIEK.FILTR * (1 - 0.85 * Math.max(st ? st.czern : 0, cz)),
       ton: ton,
       wiatr: kw.dzwiek && kw.dzwiek.wiatr ? kw.dzwiek.wiatr : 0,
       przelot: st && p.typ === 'przelot' ? st.warp : 0,
@@ -872,6 +974,11 @@
       if (!lk || !Array.isArray(lk.atrybucja) || !lk.atrybucja.every(function (a) { return typeof a === 'string' && !!a.trim(); }))
         u.push('lektor: atrybucja ma być tablicą niepustych napisów (pole attribution głosu z GET /voices)');
     }
+    // pole `film` definicji (nie kroku): { zakonczenie?: { trzymaj: s ≥ 0, czern: s > 0 } } — zakończenie filmu (P1)
+    if (def.film != null) {
+      if (typeof def.film !== 'object' || Array.isArray(def.film)) u.push('film: ma być obiektem { zakonczenie? }');
+      else if (def.film.zakonczenie != null && _zakonczenieZle(def.film.zakonczenie)) u.push('film.zakonczenie: ma być { trzymaj: s ≥ 0, czern: s > 0 }');
+    }
     if (!Array.isArray(def.kroki) || !def.kroki.length) { u.push('brak kroków'); return u; }
     def.kroki.forEach(function (k, i) {
       var p = 'krok ' + (i + 1) + ': ';
@@ -925,13 +1032,13 @@
     uzupelnijKroki: uzupelnijKroki, TYPY_PRZEJSC: TYPY_PRZEJSC, PRZEJSCIA_CIAGLE: CIAGLE, przejscieKroku: przejscieKroku, wersyFilmu: wersyFilmu, idWersu: idWersu, wersyDoNagran: wersyDoNagran, znakiBezWymowy: znakiBezWymowy,
     rozpiszWersy: rozpiszWersy, chwileZdarzen: chwileZdarzen, ujeciaKroku: ujeciaKroku, czescNapisu: czescNapisu, DZWIEK: DZWIEK, wysokoscRozdzialu: wysokoscRozdzialu, tonWindy: tonWindy,
     tonyKrokow: tonyKrokow, mikserFilmu: mikserFilmu, zegarFilmu: zegarFilmu, oknoAkcentow: oknoAkcentow, zdarzeniaKroku: zdarzeniaKroku, przesunZdarzenia: przesunZdarzenia,
-    ciaglyKat: ciaglyKat, ciaglyKierunek: ciaglyKierunek, resetCiaglosci: resetCiaglosci, obrazJednej: obrazJednej, obrazPrzejscia: obrazPrzejscia, zPrzejsciami: zPrzejsciami, rozdzialyFilmu: rozdzialyFilmu, celPrzewiniecia: celPrzewiniecia, OBROT_MAX: OBROT_MAX, OBROT_MOST: OBROT_MOST, osCzasuFilmu: osCzasuFilmu, lokalizujFilm: lokalizujFilm, stanPrzejscia: stanPrzejscia, mieszajWokol: mieszajWokol, pozaFilmu: pozaFilmu,
+    ciaglyKat: ciaglyKat, ciaglyKierunek: ciaglyKierunek, resetCiaglosci: resetCiaglosci, obrazJednej: obrazJednej, obrazPrzejscia: obrazPrzejscia, zPrzejsciami: zPrzejsciami, rozdzialyFilmu: rozdzialyFilmu, celPrzewiniecia: celPrzewiniecia, OBROT_MAX: OBROT_MAX, OBROT_MOST: OBROT_MOST, osCzasuFilmu: osCzasuFilmu, czernZakonczenia: czernZakonczenia, lokalizujFilm: lokalizujFilm, stanPrzejscia: stanPrzejscia, mieszajWokol: mieszajWokol, pozaFilmu: pozaFilmu,
     wygladz: wygladz, mieszaj3: mieszaj3, tempoRuchu: tempoRuchu, petla: petla, odcinek: odcinek,
     RYC4: RYC4, strefaPierscienia: strefaPierscienia, pozycjaNaOsi: pozycjaNaOsi, przemiatanie: przemiatanie,
     skretOdbitej: skretOdbitej, amplitudaUmowna: amplitudaUmowna,
     RYC5: RYC5, ulamekObrotu: ulamekObrotu, dlugosciSlupkow: dlugosciSlupkow, ileRazy: ileRazy,
     liczZdania: liczZdania, sprawdzZjawisko: sprawdzZjawisko,
-    KINO: KINO, kadrKinowy: kadrKinowy, fovDlaProporcji: fovDlaProporcji, katmull: katmull, fovDollyZoom: fovDollyZoom,
+    KINO: KINO, kadrKinowy: kadrKinowy, pasyKina: pasyKina, KROJE: KROJE, nawigacjaWKadrze: nawigacjaWKadrze, nawigacjaMala: nawigacjaMala, planszaCiasna: planszaCiasna, fovDlaProporcji: fovDlaProporcji, katmull: katmull, fovDollyZoom: fovDollyZoom,
     stanUjecia: stanUjecia, postepUjecia: postepUjecia, bliskoUjecia: bliskoUjecia, oddech: oddech, czyCiecie: czyCiecie,
     podzielNaZdania: podzielNaZdania, czasCzytania: czasCzytania, harmonogramNapisow: harmonogramNapisow,
     indeksNapisu: indeksNapisu, czasKroku: czasKroku, czestotliwoscDronu: czestotliwoscDronu, rozsunEtykiety: rozsunEtykiety, widoczneZjawiska: widoczneZjawiska

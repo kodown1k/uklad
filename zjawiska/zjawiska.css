@@ -128,6 +128,13 @@
 .zj-et.lak { color: var(--scena-lak); font-weight: 600; }
 .zj-et.granat { color: var(--scena-granat); font-weight: 600; }
 .zj-et.duza { font: 600 1.5rem/1.1 var(--zj-kroj-tytul); color: var(--scena-zar); }
+/* plansza „w tym roku” Ursydów (krok „ksiezyc”): wiersze planszy całe, bez łamania ostatniego słowa */
+.zj-et.plansza { max-width: 26em; }
+/* etykieta na jasnej poświacie (tarcza Księżyca Ursydów): jaśniejszy tekst i gęsty ciemny cień — czytelna na blasku */
+.zj-et.na-blasku { color: var(--scena-atrament); font-weight: 600;
+  --c: var(--scena-pustka);
+  text-shadow: 0 0 1px var(--c), 0 0 2px var(--c), 0 0 2px var(--c), 0 0 3px var(--c), 0 0 3px var(--c), 0 0 4px var(--c),
+    0 0 4px var(--c), 0 0 5px var(--c), 0 0 6px var(--c), 0 0 6px var(--c), 0 0 8px var(--c), 0 0 10px var(--c), 0 0 14px var(--c); }
 
 .zj-czern { position: absolute; inset: 0; background: var(--scena-pustka); opacity: 0; pointer-events: none; transition: opacity .5s ease;
   display: flex; align-items: center; justify-content: center; }   /* napis przejścia na środku */
@@ -176,10 +183,24 @@
 .zj-plansza h2 { font: 500 clamp(1.3rem, 2.5vw, 2.1rem)/1.1 var(--zj-kroj-tytul); color: var(--atrament); margin: .25rem 0 0; font-variant-numeric: lining-nums; }
 .zj-plansza h2::after { content: ""; display: block; width: 3.2rem; height: 1px; margin: .55rem auto 0; background: var(--zloto); }
 .zj-plansza h2:focus { outline: none; }
+/* niski górny pas (recenzja kinowa r1, D11; klasa zj-plansza-ciasna z widok.js, ZjawiskaLogika.planszaCiasna): plansza
+   w jednym wierszu pod paskiem (na środku pasa między paskiem a kadrem) — głowa i tytuł obok siebie, tytuł 1,25rem (pas
+   pod paskiem ma na niego miejsce: ZjawiskaLogika.pasyKina, KROJE.TYTUL_CIASNY), bez
+   kreski; nic nie wchodzi w kadr ani pod tytuł zjawiska w pasku. Za długi wiersz ucina się wielokropkiem. */
+#zjawiska.zj-plansza-ciasna:not(.zj-pelny) .zj-plansza { flex-direction: row; align-items: center; justify-content: center; gap: .8rem;
+  padding: var(--zj-pasek) 1rem 0; white-space: nowrap; }
+/* w wierszu ustępuje głowa rozdziału (wielokropek), tytuł kroku zostaje cały, dopóki mieści się w szerokości (M4);
+   głowa bez łamania — `text-wrap: balance` z .zj-brew łamał ją w dwa wiersze, w kadr */
+#zjawiska.zj-plansza-ciasna:not(.zj-pelny) .zj-plansza .zj-brew { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-wrap: nowrap; }
+#zjawiska.zj-plansza-ciasna:not(.zj-pelny) .zj-plansza h2 { flex: 0 0 auto; max-width: 100%; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 1.25rem; }
+#zjawiska.zj-plansza-ciasna:not(.zj-pelny) .zj-plansza h2::after { display: none; }
 .zj-plansza.wejscie .zj-brew, .zj-plansza.wejscie h2 { animation: zj-plansza 1.4s ease both; }
 @keyframes zj-plansza { from { opacity: 0; letter-spacing: .12em; } to { opacity: 1; } }
 
-.zj-napisy { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: .3rem max(1.2rem, 9vw);
+/* margines boczny napisów: 9vw, ale nie więcej, niż zostaje obok wiersza 62rem — w oknie węższym niż ok. 1210 px
+   (telefon poziomo) napis bierze prawie całą szerokość, więc najdłuższy wers mieści się w dwóch wierszach (C1) */
+.zj-napisy { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: .3rem max(1.2rem, min(9vw, calc((100vw - 62rem) / 2)));
   font: 400 clamp(1.02rem, 1.75vw, 1.34rem)/1.42 var(--zj-kroj-tekst); color: var(--atrament); overflow: hidden; }
 .zj-napisy p { margin: 0; max-width: 62rem; display: none; text-wrap: balance; }
 .zj-napisy p.on { display: block; animation: zj-napis .55s ease both; }
@@ -209,6 +230,27 @@
 .zj-kropki button.byl::after { background: var(--atrament-3); }
 .zj-kropki button.on::after { background: var(--zloto); box-shadow: 0 0 0 2px var(--papier), 0 0 0 3px var(--zloto); }
 .zj-kropki button:hover::after { background: var(--atrament); }
+/* nawigacja poza przepływem pasa dolnego (recenzja kinowa r1, B2): w seansie zawsze, w krokach wtedy, gdy pas nie mieści
+   nawigacji i dwóch wierszy napisu (klasa zj-nav-w-kadrze z widok.js, warunek ZjawiskaLogika.nawigacjaWKadrze) —
+   napisy dostają cały pas, a nawigacja leży na dolnej krawędzi kadru, przy prawym brzegu, nad paskiem postępu, w jednym
+   wierszu we własnej ramce: bez kropek (w filmie pozycję pokazuje pasek ze znacznikami rozdziałów, w krokach licznik).
+   W seansie chowa się po 3 s bezruchu także bez myszy (obudzUI). Wąski kadr (klasa zj-nav-mala, ZjawiskaLogika.
+   nawigacjaMala — telefon poziomo): same strzałki i „n / N”, a etykiety sceny omijają nawigację (rzutujEtykiety). */
+#zjawiska.zj-film:not(.zj-pelny) .zj-stopka, #zjawiska.zj-nav-w-kadrze:not(.zj-pelny) .zj-stopka {
+  position: absolute; left: var(--kadr-x, 0px); right: var(--kadr-x, 0px); bottom: calc(100% + 10px); padding: 0 10px;
+  display: flex; justify-content: flex-end; pointer-events: none; }
+#zjawiska.zj-film:not(.zj-pelny) .zj-nav, #zjawiska.zj-nav-w-kadrze:not(.zj-pelny) .zj-nav {
+  flex-wrap: nowrap; max-width: 100%; padding: 5px 6px; gap: .55rem; pointer-events: auto; background: color-mix(in srgb, var(--papier) 82%, transparent); }
+#zjawiska.zj-film:not(.zj-pelny) .zj-kropki, #zjawiska.zj-nav-w-kadrze:not(.zj-pelny) .zj-kropki { display: none; }
+#zjawiska.zj-nav-mala.zj-film:not(.zj-pelny) .zj-nav, #zjawiska.zj-nav-mala.zj-nav-w-kadrze:not(.zj-pelny) .zj-nav { padding: 4px; gap: .4rem; }
+#zjawiska.zj-nav-mala.zj-film:not(.zj-pelny) .zj-nav button, #zjawiska.zj-nav-mala.zj-nav-w-kadrze:not(.zj-pelny) .zj-nav button {
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0; padding: .45rem .6rem; line-height: 1; }
+#zjawiska.zj-nav-mala.zj-film:not(.zj-pelny) .zj-nav button::before, #zjawiska.zj-nav-mala.zj-nav-w-kadrze:not(.zj-pelny) .zj-nav button::before {
+  font-size: 1rem; }
+#zjawiska.zj-nav-mala.zj-film:not(.zj-pelny) #zjWstecz::before, #zjawiska.zj-nav-mala.zj-nav-w-kadrze:not(.zj-pelny) #zjWstecz::before { content: "←"; }
+#zjawiska.zj-nav-mala.zj-film:not(.zj-pelny) #zjDalej::before, #zjawiska.zj-nav-mala.zj-nav-w-kadrze:not(.zj-pelny) #zjDalej::before { content: "→"; }
+#zjawiska.zj-nav-mala.zj-film:not(.zj-pelny) .zj-licznik-slowo, #zjawiska.zj-nav-mala.zj-nav-w-kadrze:not(.zj-pelny) .zj-licznik-slowo { display: none; }
+#zjawiska.zj-cisza .zj-stopka .zj-nav { pointer-events: none; }
 
 /* UI znika po ~3 s bezruchu (klasa .zj-cisza z widok.js) i wraca po ruchu myszy / klawiszu */
 .zj-auto { transition: opacity .45s ease; }
