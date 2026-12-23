@@ -391,6 +391,29 @@
   #credit:hover{opacity:.82}
   #credit a{color:inherit;text-decoration:underline;pointer-events:auto}
 
+  /* pasek „Na widoku” (solar.js, rejestr kontrolki.js): dolna krawędź między #credit a #info. Łapią mysz tylko pigułki. */
+  #pasek{left:336px;right:348px;bottom:24px;display:flex;flex-direction:column;align-items:center;gap:7px;animation:pasek-wejscie .2s ease-out}
+  #pasek[hidden]{display:none}
+  #pasek > *{pointer-events:none}
+  @keyframes pasek-wejscie{from{opacity:0}}
+  #pasekNazwa{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--muted);text-shadow:0 1px 4px #000,0 0 8px #000}
+  #pasekPigulki{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+  .pigulka{pointer-events:auto;display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px 0 11px;border-radius:18px;
+    background:rgba(12,15,23,.84);backdrop-filter:blur(12px);border:1px solid var(--border);color:var(--text);cursor:pointer;
+    font-family:inherit;font-size:13px;font-weight:500;line-height:1.15;text-align:left;transition:border-color .2s}   /* długa nazwa w ciasnym miejscu łamie się na dwa wiersze */
+  .pigulka:hover{border-color:rgba(255,255,255,.3)}
+  .pigulka svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .pigulka .znak{width:26px;height:15px;border-radius:15px;background:rgba(255,255,255,.16);position:relative;flex:none;transition:background .2s}
+  .pigulka .znak::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--text);transition:transform .2s}
+  .pigulka[aria-pressed="true"] .znak{background:var(--accent)}
+  .pigulka[aria-pressed="true"] .znak::after{transform:translateX(11px)}
+  .pigulka[aria-pressed="false"]{color:var(--muted)}
+  .pigulka[aria-pressed="false"] svg{opacity:.45}
+  /* wąskie okno komputera: między rogami mieści się jedna kolumna pigułek, nad dwoma wierszami #hint */
+  @media (max-width:1000px){#pasek{bottom:72px}}
+  @media (max-width:800px){.pigulka svg{display:none}}
+
   /* mobile menu toggle + backdrop (ukryte na desktopie) */
   #menuToggle{display:none;top:14px;right:16px;align-items:center;gap:8px;
     background:var(--panel);backdrop-filter:blur(16px);border:1px solid var(--border);
@@ -461,6 +484,25 @@
     #iTex select{flex:1;min-height:40px}
     .x-btn{width:40px;height:40px;margin:-10px -10px 4px 12px}
 
+    /* pasek „Na widoku”: strefa od #topbar do dolnej krawędzi, a przy otwartej karcie planety do karty. Pigułki stoją w jednym
+       rzędzie przy dole strefy; w niskiej strefie bez nagłówka, a gdy nie mieści się nawet rząd, znikają do zamknięcia karty. */
+    #pasek{left:10px;right:10px;top:calc(122px + var(--topbar-h,133px) + env(safe-area-inset-top));
+      bottom:calc(10px + env(safe-area-inset-bottom));justify-content:flex-end;container:pasek / size}
+    body:has(#info.show) #pasek{bottom:calc(14px + var(--info-h,0px) + env(safe-area-inset-bottom))}
+    #pasekPigulki{flex-wrap:nowrap;justify-content:flex-start;max-width:100%;overflow-x:auto;scrollbar-width:none;margin-bottom:6px}
+    #pasekPigulki::-webkit-scrollbar{display:none}
+    .pigulka{min-height:44px;border-radius:22px}
+    .pigulka svg{display:block}
+    .pigulka:focus-visible{outline-offset:-2px}
+    @container pasek (height < 72px){
+      #pasekNazwa{display:none}
+      #pasekPigulki{margin-bottom:0}
+      .pigulka{min-height:40px}
+    }
+    @container pasek (height < 40px){#pasekPigulki{visibility:hidden}}
+    /* pasek zajmuje miejsce zamykanej karty, więc karta znika od razu, zamiast gasnąć na pigułkach */
+    body:has(#pasek:not([hidden])) #info:not(.show){transition:none}
+
     /* modal „Informacje" -> arkusz od dołu */
     #objModal .modal-card{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;
       max-height:88vh;max-height:88dvh;overscroll-behavior:contain;border-radius:20px 20px 0 0;border-bottom:none;
@@ -489,8 +531,38 @@
     #galaxyMenu .gx-panel{min-width:0;width:min(320px,calc(100vw - 28px))}
   }
 
+  /* telefon w pionie: trzy pigułki w jednym rzędzie mieszczą się dopiero bez ikon */
+  @media (max-width:440px){
+    .pigulka svg{display:none}
+    #pasekPigulki{gap:4px}
+  }
+
+  /* telefon w poziomie: nad kartą planety nie ma miejsca (sięga pod #topbar), więc pigułki stoją kolumną obok niej,
+     od dołu pierwszego rzędu #topbar (155 px) w dół; drugi rząd jest węższy i kończy się na lewo od kolumny */
+  @media (max-height:520px) and (min-width:560px) and (min-height:304px) and (pointer:coarse){
+    body:has(#info.show) #pasek{left:auto;width:130px;top:calc(162px + env(safe-area-inset-top));
+      bottom:calc(10px + env(safe-area-inset-bottom));align-items:flex-end;gap:4px}
+    body:has(#info.show) #pasekNazwa{display:none}
+    body:has(#info.show) #pasekPigulki{flex-direction:column;align-items:stretch;gap:4px;margin-bottom:0}
+    body:has(#info.show) .pigulka{min-height:40px}
+    .pigulka .znak{margin-left:auto}
+    /* zwężona karta ma ✕ pod drugim rzędem #topbar (kończy się na 203 px), więc zaczyna się dopiero pod nim */
+    body:has(#pasek:not([hidden])) #info{right:150px;max-height:min(44dvh,calc(100dvh - 217px))}
+    @container pasek (height < 128px){body:has(#info.show) #pasekPigulki{visibility:hidden}}
+  }
+  @media (max-height:520px) and (min-width:560px) and (max-width:599px) and (pointer:coarse){
+    body:has(#info.show) #pasek{width:110px}
+    body:has(#info.show) .pigulka svg{display:none}
+  }
+  @media (max-height:520px) and (min-width:720px) and (min-height:304px) and (pointer:coarse){
+    body:has(#info.show) #pasek{width:180px}
+    body:has(#pasek:not([hidden])) #info{right:200px}
+    @container pasek (height >= 148px){body:has(#info.show) #pasekNazwa{display:block}}
+  }
+
   @media (prefers-reduced-motion:reduce){
-    #info,#panel,#menuBackdrop{transition:none}
+    #info,#panel,#menuBackdrop,.pigulka,.pigulka .znak,.pigulka .znak::after{transition:none}
+    #pasek{animation:none}
   }
 
   /* ===== Tryb filmowy ?film (solar.js „Tryb filmowy”, kino.js) ===== */
@@ -767,6 +839,12 @@
   <b>Kliknij planetę</b> — zbliżenie
 </div>
 
+<!-- pigułki z kontrolki.js — przełączników tu NIE dopisuj -->
+<div id="pasek" class="hud" role="group" aria-labelledby="pasekNazwa" hidden>
+  <div id="pasekNazwa"></div>
+  <div id="pasekPigulki"></div>
+</div>
+
 <!-- ===== HUD lotu (M1b-3) — ukryte poza trybem lotu ===== -->
 <div id="flight-orbit" class="hud">
   <div class="fo-title">ORBITA</div>
@@ -858,8 +936,8 @@
   // ✕ na karcie planety chowa samą kartę; kamera zostaje przy ciele.
   // Ponowne dotknięcie planety w pasku pokazuje kartę znowu (solar.js dodaje .show przy każdym focusie).
   var info=document.getElementById('info');
-  var filmy=document.getElementById('filmyKarta');
-  if(window.ResizeObserver) [[info,'--info-h'],[panel,'--panel-h'],[filmy,'--filmy-h']].forEach(function(k){
+  var filmy=document.getElementById('filmyKarta'), topbar=document.getElementById('topbar');
+  if(window.ResizeObserver) [[info,'--info-h'],[panel,'--panel-h'],[filmy,'--filmy-h'],[topbar,'--topbar-h']].forEach(function(k){
     new ResizeObserver(function(){
       document.documentElement.style.setProperty(k[1], k[0].offsetHeight+'px');
     }).observe(k[0]);
@@ -910,6 +988,7 @@
 <script src="kino.js"></script>
 <script src="film-os.js"></script>
 <script src="focus-scale.js"></script>
+<script src="kontrolki.js"></script>
 <script src="moon-format.js"></script>
 <script src="sky-math.js"></script>
 <script src="zjawiska/roje.js"></script>

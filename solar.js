@@ -2822,6 +2822,7 @@ function startFlight(){
   flight._effWarp = 1; updateWarpHud();
   resetManeuver();
   focusShip();                                        // od razu pokaż statek (pierwszy widoczny lot)
+  pasekOdswiez();
 }
 function exitFlight(){
   flight.active = false; ship.active = false;
@@ -2848,6 +2849,7 @@ function exitFlight(){
   focusedShip = false; controls.enablePan = true;     // zwolnij chase (defensywnie; Esc/← i tak wołają goSystem)
   if(flight.savedTrueScale === false && trueScale){ applyTrueScale(false); setToggle('tTrueScale', false); }
   if(sats.active) repropagateSatellites(new Date(reality.clockMs));   // satelity na „teraz"
+  pasekOdswiez();
 }
 
 // jeden krok lotu statku w klatce (headless w M1b-1: aktualizuje SSOT, BEZ mesh/HUD — te w M1b-2/3).
@@ -2920,6 +2922,7 @@ function startTween(toP, toT){
             fromT:controls.target.clone(), toT:toT.clone(),
             t0:performance.now(), dur:1300 };
   controls.enabled = false;
+  pasekOdswiez();                                          // każdy focus i powrót do widoku Układu przechodzi tędy
 }
 
 /* ============================================================
@@ -3514,6 +3517,7 @@ function enterInterstellar(){
     interstellarGroup.visible = true;
     cosmos.scale = 'interstellar';
     rojeOdswiez();   // pole przełącznika zmienia się razem z warstwą, nie w następnym takcie
+    pasekOdswiez();
     frameInterstellar();                                    // reframe kamery na klaster (inaczej pole „martwe")
     cosmos.transitioning = false;
     updateBreadcrumb();
@@ -3531,7 +3535,7 @@ function exitToSystem(){
     if(interstellarGroup) interstellarGroup.visible = false;
     setSceneVisible('sol', true);
     cosmos.scale = 'system'; cosmos.systemId = 'sol';
-    rojeOdswiez();
+    rojeOdswiez(); pasekOdswiez();
     if(galaxyGroup) galaxyGroup.position.copy(ZERO3);       // B→A: odkotwicz kopułę galaktyk (gałąź cosmos już jej nie tyka w Sol)
     applyDomeGalaxyScale(1);                                // reset skali galaktyk kopuły (A nie tyka gałęzi cosmos — inaczej zostałyby powiększone)
     resetProperMotion();                                    // suwak wraca na „dziś" — ponowne wejście w B od pozycji bazowych
@@ -4177,7 +4181,7 @@ function enterExgalaxy(id){
     if(galaxyGroup) galaxyGroup.visible = false;
     gxCache[id].group.visible = true;
     cosmos.scale = 'exgalaxy'; cosmos.galaxyId = id;
-    rojeOdswiez();
+    rojeOdswiez(); pasekOdswiez();
     labelLayer.style.display = 'none';                                       // #labels Sol/obcych — leak-guard
     frameExgalaxy(detail);
     cosmos.transitioning = false; updateBreadcrumb();
@@ -4202,7 +4206,7 @@ function exitExgalaxy(){
       if(galaxyGroup) galaxyGroup.visible = domeOn;
       cosmos.scale = 'interstellar'; cosmos.systemId = 'sol'; frameInterstellar();
     }
-    rojeOdswiez();
+    rojeOdswiez(); pasekOdswiez();
     cosmos.galaxyId = null; cosmos.transitioning = false; updateBreadcrumb();
   });
 }
@@ -4398,10 +4402,15 @@ function buildEdu(){
     // Dedup po nazwie (rzeki bywają w wielu segmentach: Wisła/Vistula itp.); góry najpierw → priorytet.
     eduLabels = []; const _seen=new Set();
     const pushL=(pos,name,imp,color,cat,lon,lat)=>{ if(!name||_seen.has(name)) return; _seen.add(name); eduLabels.push({pos,name,imp,color,cat,lon,lat}); };
+    // Miasta i wody: waga z miejsca w rankingu własnej kategorii (ludność; ranga, przy równej jezioro przed rzeką), więc
+    // największe miasta stoją na zmianę z najważniejszymi wodami, a nie za nimi. Szczyty (90) i morza (70) zostają wyżej:
+    // tylko one i państwa są na mapie powyżej 9 promieni, więc tam nic od tych wag nie zależy.
+    const wagi=(lista, waznosc)=> new Map([...lista].sort((a,b)=> waznosc(b)-waznosc(a)).map((x,i)=>[x, 69 - i/6]));
+    const wMiast=wagi(d.cities, c=>c[3]||0), wWod=wagi([...d.lakes, ...d.rivers], x=> -(x[2]||9));
     d.mountains.forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], 90, '#ffce9a', 'Góra', c[0], c[1]));
-    d.cities.forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], Math.min(62,(c[3]||0)/200000), '#ffe6a0', 'Miasto', c[0], c[1]));
-    d.rivers.forEach(([n,segs,rank])=>{ const s=segs.reduce((a,b)=>b.length>a.length?b:a,segs[0]); const m=s[Math.floor(s.length/2)]; pushL(lonlatToLocal(m[0],m[1],r), n, 64-(rank||9)*6, '#9fd6ff', 'Rzeka', m[0], m[1]); });
-    d.lakes.forEach(([n,ring,rank])=>{ let sx=0,sy=0; ring.forEach(p=>{sx+=p[0];sy+=p[1];}); const lo=sx/ring.length, la=sy/ring.length; pushL(lonlatToLocal(lo,la,r), n, 66-(rank||9)*6, '#bfe6ff', 'Jezioro', lo, la); });
+    d.cities.forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], wMiast.get(c), '#ffe6a0', 'Miasto', c[0], c[1]));
+    d.rivers.forEach(w=>{ const [n,segs]=w, s=segs.reduce((a,b)=>b.length>a.length?b:a,segs[0]); const m=s[Math.floor(s.length/2)]; pushL(lonlatToLocal(m[0],m[1],r), n, wWod.get(w), '#9fd6ff', 'Rzeka', m[0], m[1]); });
+    d.lakes.forEach(w=>{ const [n,ring]=w; let sx=0,sy=0; ring.forEach(p=>{sx+=p[0];sy+=p[1];}); const lo=sx/ring.length, la=sy/ring.length; pushL(lonlatToLocal(lo,la,r), n, wWod.get(w), '#bfe6ff', 'Jezioro', lo, la); });
     (d.seas||[]).forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], 70, '#86c8ff', 'Morze / ocean', c[0], c[1]));
     eduLabels.sort((a,b)=> b.imp - a.imp);     // wg ważności → pętla etykiet bierze tylko czołówkę (wydajność)
   }).catch(err=>{ console.warn('edu-data', err); }).finally(()=>{ _eduBuilding=false; });
@@ -4885,8 +4894,14 @@ toggle('tClouds', true, v=>{ showClouds=v; const e=PLANETS.find(p=>p.earth); if(
 toggle('tLabels', true, v=>{ showLabels=v; labelLayer.style.display=v?'block':'none'; rojeOdswiez(); });
 toggle('tEdu', false, v=>{ eduOn=v; setGeoActive(eduOn || _nearEarth); });   // ręczny override z dowolnej odległości
 // grupa per-kategoria: etykiety (L) + obszary (A). seaA n/d (morza bez geometrii). Toggle ustawia flagę → applyGeoVisibility + wymuś re-eval etykiet.
-{ const gMap={ gWaterL:'waterL',gWaterA:'waterA',gSeaL:'seaL',gMtnL:'mtnL',gMtnA:'mtnA',gCityL:'cityL',gCityA:'cityA',gCtyL:'ctyL',gCtyA:'ctyA' };
-  Object.entries(gMap).forEach(([id,key])=> toggle(id, true, on=>{ geoShow[key]=on; applyGeoVisibility(); _eduLabelT=0; })); }
+const GEO_PRZELACZNIKI = { gWaterL:'waterL',gWaterA:'waterA',gSeaL:'seaL',gMtnL:'mtnL',gMtnA:'mtnA',gCityL:'cityL',gCityA:'cityA',gCtyL:'ctyL',gCtyA:'ctyA' };
+Object.entries(GEO_PRZELACZNIKI).forEach(([id,key])=> toggle(id, true, on=>geoUstaw(key, on)));
+// JEDYNY pisarz geoShow: woła go przełącznik panelu i pigułka paska „Na widoku”; oba po zapisie pokazują stan z geoShow.
+function geoUstaw(key, on){
+  geoShow[key]=on; applyGeoVisibility(); _eduLabelT=0;
+  setToggle(Object.keys(GEO_PRZELACZNIKI).find(id=>GEO_PRZELACZNIKI[id]===key), on);
+  pasekOdswiez();
+}
 toggle('tRelief', false, v=>{ reliefOn=v; });
 toggle('tAsterisms', false, v=>{ showAsterisms(v); });
 toggle('tGalaxies', lsGet('solar.galaxies.on')!=='0', v=>{
@@ -4930,6 +4945,58 @@ loadOpen();
   WaskiEkran.addEventListener('change', pokaz);
   pokaz();
 })();
+
+/* ============================================================
+   Pasek „Na widoku”: pigułki tego, na co patrzy widz (rejestr i reguły kontekstu: kontrolki.js)
+   Własny takt poza `animate` plus pasekOdswiez() przy zdarzeniach zmieniających kontekst: startTween (każdy focus
+   i powrót do Układu), start i koniec lotu, start filmu, przejście skali, zmiana zakładki.
+   ============================================================ */
+const PASEK_TAKT_MS = 220;
+const pasek = { el:document.getElementById('pasek'), kontekst:null, pigulki:[], awaria:false };   // pigulki = [{ k: wpis rejestru, el }]
+function pasekProbka(){
+  const ziemia = bodies.find(b=>b.data.id === 'earth'), wz = worldPos(ziemia), r = effRadius(ziemia.data);
+  // bez focusu liczy się punkt, na który patrzy kamera, a w trakcie dolotu ten, na który będzie patrzeć
+  const naZiemie = (tween ? tween.toT : controls.target).distanceTo(wz) <= r;
+  return { odlegloscZiemi: camera.position.distanceTo(wz)/r,
+    cel: focused ? focused.id : focusedMoon ? 'moon' : (!focusedShip && naZiemie) ? 'earth' : null,
+    skala: cosmos.scale !== 'system' ? cosmos.scale : cosmos.systemId === 'sol' ? 'uklad' : 'obcy',
+    lot: flight.active, film: document.body.classList.contains('kino-on'), zakladka: window.Zakladki.aktywna() };   // kino-on chowa też panel, także na karcie końcowej filmu
+}
+function pasekPigulka(k){
+  if(!(k.stan in geoShow)) throw new Error('Pasek: kontrolka „'+k.id+'” ma nieznany stan „'+k.stan+'”');
+  const el = document.createElement('button'), nazwa = document.createElement('span'), znak = document.createElement('span');
+  el.type = 'button'; el.className = 'pigulka'; el.dataset.id = k.id;
+  if(k.ikona){
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'), p = document.createElementNS('http://www.w3.org/2000/svg','path');
+    svg.setAttribute('viewBox','0 0 16 16'); svg.setAttribute('aria-hidden','true'); svg.style.color = k.kolor || '';
+    p.setAttribute('d', k.ikona); svg.appendChild(p); el.appendChild(svg);
+  }
+  nazwa.textContent = k.etykieta; znak.className = 'znak';
+  el.append(nazwa, znak);
+  el.onclick = ()=>geoUstaw(k.stan, !geoShow[k.stan]);
+  return { k, el };
+}
+function pasekTakt(){
+  const id = Kontrolki.kontekst(pasekProbka(), pasek.kontekst);
+  if(id !== pasek.kontekst){
+    pasek.pigulki = Kontrolki.widoczne(Kontrolki.KONTROLKI, id).map(pasekPigulka);
+    document.getElementById('pasekPigulki').replaceChildren(...pasek.pigulki.map(p=>p.el));
+    if(id) document.getElementById('pasekNazwa').textContent = 'Na widoku: ' + Kontrolki.KONTEKSTY[id].nazwa;
+    pasek.el.hidden = !id;
+    pasek.kontekst = id;
+  }
+  pasek.pigulki.forEach(p=>p.el.setAttribute('aria-pressed', String(geoShow[p.k.stan])));
+}
+// Jak rojeOdswiez: awaria paska nie przechodzi do wołającego, pasek znika, a wpis w konsoli jest jeden na serię.
+function pasekOdswiez(){
+  try { pasekTakt(); pasek.awaria = false; }
+  catch(e){
+    if(!pasek.awaria) console.error('Pasek: takt', e);
+    pasek.awaria = true; pasek.kontekst = null; if(pasek.el) pasek.el.hidden = true;
+  }
+}
+setInterval(pasekOdswiez, PASEK_TAKT_MS);
+window.Zakladki.naZmiane(pasekOdswiez);
 
 // odtwórz zapisane warianty tekstur (skiny) z poprzedniej sesji
 Object.keys(SKINS).forEach(id=>{ const i = currentSkinIdx(id); if(i>0) applySkin(id, i); });
@@ -6302,6 +6369,7 @@ function kinoStart(){
   document.body.classList.add('kino-on', 'kino-run');
   kino.active = true; kino.lastClock = NaN; kino.lastHour = -1;
   rojeOdswiez();                                                         // warstwa rojów znika razem ze startem filmu, nie w następnym takcie
+  pasekOdswiez();
   kinoPauseSet(false); kino.t0 = performance.now();
   kinoWake();                                                            // kinoPauseSet(false) na nie-pauzie wychodzi wcześnie i nie budzi
   if(kino.audio && kino.audio.on) kinoAudioStart();
@@ -6686,6 +6754,7 @@ function vgrStart(){
   document.body.classList.add('kino-on', 'kino-run');
   kino.active = true; kino.lastClock = NaN;
   rojeOdswiez();                                                         // jak w kinoStart
+  pasekOdswiez();
   kinoPauseSet(false); kino.t0 = performance.now();
   kinoWake();                                                            // kinoPauseSet(false) na nie-pauzie wychodzi wcześnie i nie budzi
   if(kino.audio && kino.audio.on) kinoAudioStart();

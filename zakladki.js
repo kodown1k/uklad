@@ -11,6 +11,7 @@
     var nakladki = [];                  // [{id, przycisk, pasek, otworz, zamknij, parsujHash}]
     var biez = null;                    // id aktywnej nakładki; null = Układ
     var zegarInfo = null;
+    var sluchacze = [];                 // wołane po zmianie aktywnej zakładki
 
     function _el(id) { return dom && dom.getElementById ? dom.getElementById(id) : null; }
     function _nakladka(id) { for (var i = 0; i < nakladki.length; i++) if (nakladki[i].id === id) return nakladki[i]; return null; }
@@ -61,12 +62,14 @@
         var n = cel === null ? null : _nakladka(cel);
         if (cel !== null && !n) return false;
         if (cel !== null && biez === null && rejestr.zablokowaneLotem()) return false;
-        if (cel !== biez) {
+        var zmiana = cel !== biez;
+        if (zmiana) {
           var stara = biez === null ? null : _nakladka(biez);
           biez = cel;                   // najpierw stan, potem zamknięcie: zamknij() może zajrzeć w aktywna()
           if (stara) stara.zamknij();
         }
         _odswiez();
+        if (zmiana) sluchacze.forEach(function (fn) { fn(); });
         var wynik = n ? n.otworz(stan === undefined ? null : stan) : undefined;
         return wynik === undefined ? true : wynik;
       },
@@ -79,6 +82,8 @@
         if (stara.przycisk && stara.przycisk.focus) stara.przycisk.focus({ preventScroll: true });
       },
       aktywna: function () { return biez; },
+      // `fn()` po każdej zmianie aktywnej zakładki (w tym powrocie do Układu), gdy aktywna() zwraca już nową
+      naZmiane: function (fn) { sluchacze.push(fn); },
       zAdresu: function (hash) {
         for (var i = 0; i < nakladki.length; i++) {
           var stan = nakladki[i].parsujHash(hash);
