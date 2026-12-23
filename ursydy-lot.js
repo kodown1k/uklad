@@ -196,16 +196,38 @@
     return [x1, y * c - z1 * s, y * s + z1 * c];
   }
 
-  // Odległość punktu od łamanej [j.].
-  function odLamanej(pts, p) {
-    var best = Infinity;
-    for (var i = 1; i < pts.length; i++) {
-      var a = pts[i - 1], ab = V.sub(pts[i], a), ap = V.sub(p, a);
-      var f = Math.max(0, Math.min(1, V.dot(ap, ab) / V.dot(ab, ab)));
-      var d = V.len(V.sub(ap, V.mul(ab, f)));
-      if (d < best) best = d;
+  // Odległość punktu od łamanej [j.]: funkcja p → d. Odcinki idą blokami po BLOK z kulą opisaną; blok, którego kula leży
+  // dalej niż dotychczasowe minimum, odpada w całości (poza woła to co klatkę, a odcinków jest kilka tysięcy).
+  var BLOK = 40;
+  function odLamanej(pts) {
+    var n = pts.length - 1, bloki = [], i, j;
+    for (i = 0; i < n; i += BLOK) {
+      var kon = Math.min(n, i + BLOK), sr = V.mul(V.add(pts[i], pts[kon]), 0.5), r = 0;
+      for (j = i; j <= kon; j++) r = Math.max(r, V.len(V.sub(pts[j], sr)));
+      bloki.push({ od: i, do: kon, x: sr[0], y: sr[1], z: sr[2], r: r });
     }
-    return best;
+    var dol = new Float64Array(bloki.length);           // dolne ograniczenie odległości do bloku
+    return function (p) {
+      var px = p[0], py = p[1], pz = p[2], naj = 0, best = Infinity, k;
+      for (k = 0; k < bloki.length; k++) {
+        var b = bloki[k], ex = px - b.x, ey = py - b.y, ez = pz - b.z;
+        dol[k] = Math.sqrt(ex * ex + ey * ey + ez * ez) - b.r;
+        if (dol[k] < dol[naj]) naj = k;
+      }
+      function blok(b) {
+        for (var q = b.od; q < b.do; q++) {
+          var a = pts[q], c = pts[q + 1], ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2];
+          var wx = px - a[0], wy = py - a[1], wz = pz - a[2];
+          var f = Math.max(0, Math.min(1, (wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz)));
+          wx -= ux * f; wy -= uy * f; wz -= uz * f;
+          var d = Math.sqrt(wx * wx + wy * wy + wz * wz);
+          if (d < best) best = d;
+        }
+      }
+      blok(bloki[naj]);                                 // najpierw najbliższy blok: reszta zwykle odpada od razu
+      for (k = 0; k < bloki.length; k++) if (k !== naj && dol[k] < best) blok(bloki[k]);
+      return best;
+    };
   }
 
   // Droga po orbicie `o` od anomalii nuOd w dół (przeciwnie do ruchu ciała) do aphelium; u = ułamek długości łuku.
@@ -232,20 +254,374 @@
     var kier = Sky.raDecToSceneDir(radiant.ra, radiant.dec);
     var os = [];                                        // oś strugi: orbita strumienia jako łamana
     for (var i = 0; i <= PROBKI_STRUGI; i++) os.push(punktOrbity(r.strumien.orbita, 360 * i / PROBKI_STRUGI));
+    var droga = drogaDoAphelium(orbita, R.odlegloscOdOrbity(orbita, jd).nu), d22 = ziemia(T22), k = 1;
+    for (i = 1; i < PROBKI_STRUGI; i++) if (V.len(V.sub(os[i], d22)) < V.len(V.sub(os[k], d22))) k = i;
+    var osKier = V.norm(V.sub(os[k + 1], os[k - 1]));   // styczna osi strugi przy Ziemi 22.12, zgodna z kierunkiem lotu
+    if (V.dot(osKier, V.sub(droga.punkt(0.004), droga.punkt(0))) < 0) osKier = V.mul(osKier, -1);
     return {
       aspekt: aspekt, rZ: R_ZIEMI, rJ: R_JADRA,
       ziemia: ziemia, E: { d17: ziemia(T17), d22: ziemia(T22), d26: ziemia(T26) },
       warszawa: warszawa,
       R: R.szerokoscStrugi(r, r.kalendarz.rok) * AU / 2,
-      odOsi: function (p) { return odLamanej(os, p); },
-      droga: drogaDoAphelium(orbita, R.odlegloscOdOrbity(orbita, jd).nu),
+      odOsi: odLamanej(os), osKier: osKier,
+      droga: droga,
       aphelium: punktOrbity(orbita, 180),
       jadro: scena(R.pozycjaCiala(r, jd)),
       radiant: [kier.x, kier.y, kier.z]
     };
   }
 
+  /* ---------- pozy ---------- */
+  var ZAPAS_POWROTU = 2.466;                            // s przed ujęciem `powrot`, o które rusza jego tor (w ciszy kończącej `bryla`)
+  var OD_NICI = 0.75;                                   // odległość kamery od nici w `nad-drogami` i `najdalej` [j.]
+
+  function przytnij(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function mieszanka(a, b, w) { return V.add(V.mul(a, 1 - w), V.mul(b, w)); }
+  function sumaW(baza) { for (var i = 1; i < arguments.length; i += 2) baza = V.add(baza, V.mul(arguments[i + 1], arguments[i])); return baza; }
+  function kat(a, b) { return Math.acos(Math.max(-1, Math.min(1, V.dot(a, b)))) / DEG; }     // kierunki jednostkowe → [°]
+  // Kierunek odległy od `b` o `st` stopni w stronę `a`.
+  function odchyl(b, a, st) { return Kino.slerp(b, a, Math.min(1, st / Math.max(1e-6, kat(a, b)))); }
+
+  // Kierunek podniesiony o `st` stopni (góra = +y sceny, jak w kadrze).
+  function wGore(d, st) {
+    var g = V.norm(V.sub([0, 1, 0], V.mul(d, d[1])));
+    return V.add(V.mul(d, Math.cos(st * DEG)), V.mul(g, Math.sin(st * DEG)));
+  }
+
+  // Kierunek ze środka Ziemi `st` stopni od Warszawy po jej południku (dodatnie = na północ).
+  function naPoludniku(K, ms, st) {
+    var w = K.warszawa(ms), biegun = [0, Math.cos(NACHYLENIE), Math.sin(NACHYLENIE)];
+    var pn = V.norm(V.sub(biegun, V.mul(w, V.dot(biegun, w))));
+    return V.add(V.mul(w, Math.cos(st * DEG)), V.mul(pn, Math.sin(st * DEG)));
+  }
+
+  // Ustawienie kamery jako kwaternion [w, x, y, z]: oś patrzenia `l` i góra kadru możliwie blisko `g`.
+  function ustawienie(l, g) {
+    var x = V.norm(V.cross(l, g)), y = V.cross(x, l), z = V.mul(l, -1);
+    var m00 = x[0], m11 = y[1], m22 = z[2], q;
+    if (m00 + m11 + m22 > 0) q = [1 + m00 + m11 + m22, y[2] - z[1], z[0] - x[2], x[1] - y[0]];
+    else if (m00 > m11 && m00 > m22) q = [y[2] - z[1], 1 + m00 - m11 - m22, y[0] + x[1], z[0] + x[2]];
+    else if (m11 > m22) q = [z[0] - x[2], y[0] + x[1], 1 + m11 - m00 - m22, z[1] + y[2]];
+    else q = [x[1] - y[0], z[0] + x[2], z[1] + y[2], 1 + m22 - m00 - m11];
+    var d = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    return q.map(function (v) { return v / d; });
+  }
+  function miedzyUstawieniami(a, b, w) {
+    var d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], zn = d < 0 ? -1 : 1, om = Math.acos(Math.min(1, d * zn));
+    var ka = om < 1e-6 ? 1 - w : Math.sin((1 - w) * om) / Math.sin(om), kb = (om < 1e-6 ? w : Math.sin(w * om) / Math.sin(om)) * zn;
+    return a.map(function (v, i) { return v * ka + b[i] * kb; });
+  }
+  function katUstawien(a, b) { return 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) / DEG; }
+  function osPatrzenia(q) { return [-2 * (q[1] * q[3] + q[0] * q[2]), -2 * (q[2] * q[3] - q[0] * q[1]), -(1 - 2 * (q[1] * q[1] + q[2] * q[2]))]; }
+  function goraKadru(q) { return [2 * (q[1] * q[2] - q[0] * q[3]), 1 - 2 * (q[1] * q[1] + q[3] * q[3]), 2 * (q[2] * q[3] + q[0] * q[1])]; }
+  // Przechył `roll` (jak w kinoLoop: góra = [0, 1, 0] obrócone o roll wokół osi patrzenia), który daje górę kadru `y`.
+  function przechyl(l, y) {
+    var g = V.sub([0, 1, 0], V.mul(l, l[1]));
+    return Math.atan2(V.dot(y, V.cross(l, g)), V.dot(y, g));
+  }
+
+  // Wzrok jako ciąg zwrotów: każdy {od, do, na, gora?} przeprowadza kadr do kierunku `na` (stały wektor albo funkcja
+  // (t, pozycja)) krzywą rozbieg–przelot–hamowanie i trzyma go do następnego. Obraca się cały kadr (kierunek z górą) wokół
+  // jednej osi: samo prowadzenie kierunku przy górze [0, 1, 0] wiruje obrazem do 400°/s, gdy wzrok mija pion sceny.
+  function ciagWzroku(start, zwroty) {
+    function kadr(z, t, pos) { return ustawienie(typeof z.na === 'function' ? z.na(t, pos) : z.na, z.gora || [0, 1, 0]); }
+    return function (t, pos) {
+      var i = zwroty.length - 1;
+      while (i >= 0 && t <= zwroty[i].od) i--;
+      if (i < 0) return kadr({ na: start }, t, pos);
+      var z = zwroty[i], na = kadr(z, t, pos);
+      if (t >= z.do) return na;
+      return miedzyUstawieniami(kadr(i ? zwroty[i - 1] : { na: start }, t, pos), na, Kino.cruise((t - z.od) / (z.do - z.od), 0.15, 0.15));
+    };
+  }
+
+  // Chwile osi pod krótkimi nazwami: P = początek wersu, KO = koniec wersu, start = początek ujęcia.
+  function chwile(os) {
+    return {
+      P: function (id) { return Os.poczatek(os, id); },
+      KO: function (id) { return Os.koniec(os, id); },
+      start: function (id) { return os.ujecia.filter(function (x) { return x.id === id; })[0].start; }
+    };
+  }
+
+  // Skośny kadr nad nocą: kierunek kamery od środka Ziemi i cel. Ten sam w `noc` (17.12) i na końcu `powrot` (26.12).
+  function kadrNocy(K, ms, ziemiaW) {
+    return {
+      kierKamery: naPoludniku(K, ms, -USTAWIENIA.skosPoludnie),
+      cel: V.add(ziemiaW, V.mul(naPoludniku(K, ms, USTAWIENIA.skosCel), 1.02 * K.rZ))
+    };
+  }
+
+  // Ujęcie `bryla` z dolotem z aphelium (`skad` = położenie kamery na końcu `najdalej/4`). Zwraca chwile dolot, przyJadrze
+  // i koniec (stąd rusza powrót), pozycja(t), wzrok(t, pozycja), pozKoncowa i bok (poziomy wektor w bok od osi cienia).
+  function budujBryle(os, K, skad) {
+    var c = chwile(os), pion = K.aspekt < 1, jadro = K.jadro, E26 = K.E.d26;
+    var dolot = c.KO('najdalej/4'), b1 = c.P('bryla/1'), b3 = c.P('bryla/3'), b6 = c.P('bryla/6'), koniec = c.start('powrot') - ZAPAS_POWROTU;
+    // Układ jądra: oś cienia (od Słońca), w bok i w górę; kierunek od jądra = kąt fazowy fi od osi cienia i azymut az.
+    var osCienia = V.norm(jadro), bok = V.norm(V.cross(osCienia, [0, 1, 0])), gora = V.cross(bok, osCienia);
+    function odJadra(fi, az) {
+      return V.add(V.mul(osCienia, Math.cos(fi)), V.mul(V.add(V.mul(bok, Math.cos(az)), V.mul(gora, Math.sin(az))), Math.sin(fi)));
+    }
+    // Koniec łuku: kąt USTAWIENIA.sierp od osi cienia (w pionie o 3° mniej, żeby bryła zmieściła się nad Słońcem).
+    var fiKonca = (USTAWIENIA.sierp - (pion ? 3 : 0)) * DEG, azKonca = pion ? -Math.PI / 2 : 0, luk = (pion ? -96 : 96) * DEG;
+    var odsuniecieKonca = V.mul(odJadra(fiKonca, azKonca), 0.25 / Math.cos(fiKonca)), pozKoncowa = V.add(jadro, odsuniecieKonca);
+    var fiRosnie = Os.krzywa([b1, b3], [45 * DEG, 100 * DEG]), fiMaleje = Os.krzywa([b3, b6, koniec], [100 * DEG, 48 * DEG, fiKonca]);
+    // Azymut najpierw szybko: przy fi bliskim 100° kamera ma stać z boku, a nie nad bryłą, gdzie obraz by wirował.
+    var azymut = Os.krzywa([b1, b3, b6, koniec], [azKonca - luk, azKonca - 0.47 * luk, azKonca - 0.13 * luk, azKonca].map(function (x) { return pion ? -x : x; }));
+    var lnOdleglosci = Os.krzywa([b1, b3, b6, koniec], [0, Math.log(0.6), Math.log(0.36), Math.log(V.len(odsuniecieKonca))]);
+    var odsuniecieDolotu = V.sub(skad, jadro), kierDolotu = V.norm(odsuniecieDolotu), kierPrzyJadrze = odJadra(45 * DEG, azKonca - luk);
+    function pozycja(t) {
+      if (t < b1) {
+        var x = Kino.cruise((t - dolot) / (b1 - dolot), 0.25);
+        return V.add(jadro, V.mul(Kino.slerp(kierDolotu, kierPrzyJadrze, x), Kino.logLerp(V.len(odsuniecieDolotu), 1, x)));
+      }
+      return V.add(jadro, V.mul(odJadra(t < b3 ? fiRosnie(t) : fiMaleje(t), pion ? -azymut(t) : azymut(t)), Math.exp(lnOdleglosci(t))));
+    }
+    // Dolot: od razu kierunek, w którym jądro stanie na końcu (samo jądro uciekałoby z niego do 33°/s). Potem od jądra
+    // przez środek między nim a Słońcem do Ziemi (przy Słońcu).
+    var odBryly = Os.krzywa([c.KO('bryla/5'), b6, koniec],                            // [°] od jądra
+      [0, 24, kat(V.norm(V.sub(jadro, pozKoncowa)), V.norm(V.sub(E26, pozKoncowa)))]);
+    function wzrok(t, pos) {
+      if (t < b1) return V.mul(kierPrzyJadrze, -1);
+      return odchyl(V.norm(V.sub(jadro, pos)), V.norm(V.sub(E26, pos)), odBryly(t));
+    }
+    return { dolot: dolot, przyJadrze: b1, koniec: koniec, pozycja: pozycja, wzrok: wzrok, pozKoncowa: pozKoncowa, bok: bok };
+  }
+
+  // Ujęcie `powrot` od końca łuku przy jądrze (`bryla` = wynik budujBryle): łuk przez kierunek pośredni, żeby wejść w strugę;
+  // Słońce schodzi bokiem kadru. Zwraca pozycja(t), wzrok(t, pozycja) i cel(t) = punkt, na który patrzy kamera bez odchylenia.
+  function budujPowrot(os, K, bryla) {
+    var c = chwile(os), pion = K.aspekt < 1, E26 = K.E.d26, rZ = K.rZ;
+    var T0 = bryla.koniec, T1 = c.P('powrot/2'), T2 = c.P('powrot/4');
+    var kadrKonca = kadrNocy(K, T26, E26), odZiemi = V.sub(bryla.pozKoncowa, E26);
+    var kierStartu = V.norm(odZiemi), kierPosredni = V.norm([0.749, 0.202, 0.109]);
+    var lnOdleglosci = Os.krzywa([T0, T0 + 0.513 * (T1 - T0), T1, c.KO('powrot/3'), T2, T2 + 3, os.calosc],
+      [Math.log(V.len(odZiemi)), 5.594, 0.81, Math.log(0.19), Math.log(0.18), Math.log(2 * rZ), Math.log(1.75 * rZ)]);
+    // Koniec łuku nie dalej niż 0,95 czasu lotu za T1: przy długich powrot/2–3 kamera ścinałaby łuk bliżej Słońca.
+    var koniecLuku = Math.min(T2, T1 + 0.95 * (T1 - T0));
+    function pozycja(t) {
+      var s = Kino.cruise((t - T0) / (1.05 * (koniecLuku - T0)), 0.092, 0.08);
+      var kier = Kino.slerp(Kino.slerp(kierStartu, kierPosredni, s), Kino.slerp(kierPosredni, kadrKonca.kierKamery, s), s);
+      return V.add(E26, V.mul(kier, Math.exp(lnOdleglosci(t))));
+    }
+    // Odchylenie wzroku od Ziemi, które trzyma Słońce z boku (poziom) albo prowadzi je ku rogowi kadru (pion): oś i kąt [rad],
+    // ułamki czasu T0–T1 na wejście i zejście, kształt wejścia. Pion: liczby z przeszukania na osiach testu i ośmiu dalszych losowych.
+    var osPozioma = V.norm(V.cross(kierStartu, bryla.bok)), obrotOsi = pion ? -1.732 : 0.864, odchylenie = pion ? -0.757 : -0.71;
+    var ulWejscia = pion ? 0.75 : 0.736, ulZejscia = pion ? 0.25 : 0.262;
+    var osOdchylenia = V.add(V.mul(osPozioma, Math.cos(obrotOsi)), V.mul(V.norm(V.cross(kierStartu, osPozioma)), Math.sin(obrotOsi)));
+    function wejscie(x) { return pion ? Kino.cruise(x, 0.12, 0.19) : Kino.smooth(x); }
+    function cel(t) { return mieszanka(E26, kadrKonca.cel, Kino.smooth((t - T2) / 4.5)); }
+    function wzrok(t, pos) {
+      var x = (t - T0) / (T1 - T0);
+      return Kino.rotate(V.norm(V.sub(cel(t), pos)), osOdchylenia, odchylenie * wejscie(x / ulWejscia) * (1 - Kino.smooth((x - ulWejscia) / ulZejscia)));
+    }
+    return { pozycja: pozycja, wzrok: wzrok, cel: cel };
+  }
+
+  // Cały tor jednej osi i jednych proporcji: { pozycja(t), wzrok(t, pozycja), cel(t, pozycja) = odległość celu }.
+  function zbuduj(os, K) {
+    var pion = K.aspekt < 1, E17 = K.E.d17, E22 = K.E.d22, E26 = K.E.d26, jadro = K.jadro, rZ = K.rZ;
+    var c = chwile(os), P = c.P, KO = c.KO, start = c.start;
+
+    /* noc, odjazd, rzeka: odległość od Ziemi w logarytmie, kierunek po łuku */
+    // Układ przy Ziemi 22.12: wzdłuż strugi (zgodnie z lotem), ku nici (najbliższy punkt orbity komety), w bok od obu.
+    var wzdluzStrugi = K.osKier, kuNici = V.norm(V.sub(K.droga.punkt(0), E22)), wBokOdStrugi = V.norm(V.cross(wzdluzStrugi, kuNici));
+    var noc = kadrNocy(K, T17, E17), kierPostoju = V.norm(sumaW([0, 0, 0], -1, wzdluzStrugi, 0.45, kuNici));
+    var pozPostoju = sumaW(E22, 2.1, kierPostoju), odZiemi17 = V.sub(pozPostoju, E17), kierOdZiemi17 = V.norm(odZiemi17);
+    var lnOdleglosci = Os.krzywa([0, start('odjazd'), P('odjazd/5'), P('odjazd/8')], [Math.log(1.75 * rZ), Math.log(2 * rZ), Math.log(1.1), Math.log(V.len(odZiemi17))]);
+    function pozNoc(t) {
+      var s = Kino.cruise((t - P('odjazd/1')) / (P('odjazd/8') - P('odjazd/1')), 0.3);
+      return V.add(E17, V.mul(Kino.slerp(noc.kierKamery, kierOdZiemi17, s), Math.exp(lnOdleglosci(t))));
+    }
+    function pozRzeka(t) {
+      return sumaW(E22, Kino.logLerp(2.1, 1.3, Kino.cruise((t - P('rzeka/3')) / (P('rzeka/6') - P('rzeka/3')), 0.2)), kierPostoju);
+    }
+
+    /* linia: postój w pyle, potem zejście na drogę komety */
+    var postojWPyle = pion ? sumaW(E22, 1.4, kuNici, -1.2, wBokOdStrugi, -9, wzdluzStrugi) : sumaW(E22, 1.4, kuNici, -1.5, wBokOdStrugi, -5.5, wzdluzStrugi);
+    var wzrokWPyle = V.norm(V.sub(sumaW(E22, 2.1, kuNici), postojWPyle));
+    // Postęp po drodze. W zejściu ze strugi rośnie wykładniczo (od 0,15 okna do 38 j. na starcie linia/8): kamera mija
+    // Ziemię o kilka jednostek i dopiero dalej może się rozpędzić.
+    var l6k = KO('linia/6'), l8p = P('linia/8'), chwileU = [l6k, l6k + 0.15 * (l8p - l6k)], wartosciU = [0, 0];
+    [0.25, 0.4, 0.55, 0.7, 0.85].forEach(function (x) {
+      chwileU.push(l6k + x * (l8p - l6k));
+      wartosciU.push(0.06 * Math.expm1(5 * (x - 0.15) / 0.85) / Math.expm1(5));
+    });
+    var postepDrogi = Os.krzywa(chwileU.concat([l8p, KO('linia/8'), P('nad-drogami/4'), P('najdalej/1'), P('najdalej/2'), P('najdalej/4')]),
+      wartosciU.concat([0.06, 0.33, 0.62, 0.86, 0.985, 1]));
+    function styczna(x) { return V.norm(V.sub(K.droga.punkt(x + 0.004), K.droga.punkt(x - 0.004))); }
+    // Obok nici, po stronie odwrotnej do Słońca: nić zostaje między kamerą a Słońcem.
+    function obokNici(x) {
+      var p = K.droga.punkt(x), T = styczna(x);
+      return V.add(p, V.mul(V.norm(V.sub(p, V.mul(T, V.dot(p, T)))), OD_NICI));
+    }
+    // Odsunięcie od nici gaśnie osobno wzdłuż strugi i w poprzek niej: najpierw kamera wyrównuje do nici, brzeg
+    // strugi przecina w pierwszej połowie linia/7.
+    var odejscie = V.sub(postojWPyle, obokNici(0)), wzdluz = V.mul(wzdluzStrugi, V.dot(odejscie, wzdluzStrugi)), wPoprzek = V.sub(odejscie, wzdluz);
+    function pozDroga(t) {
+      var x = (t - l6k) / (l8p - l6k);
+      return sumaW(obokNici(postepDrogi(t)), 1 - Kino.smooth(x / 0.7), wzdluz, 1 - Kino.smooth(x / 0.8), wPoprzek);
+    }
+    var tL = KO('rzeka/7'), pozPrzedLinia = pozRzeka(tL);
+    function pozLinia(t) { return mieszanka(pozPrzedLinia, postojWPyle, Kino.cruise((t - tL) / (P('linia/2') - tL), 0.3)); }
+
+    var bryla = budujBryle(os, K, obokNici(1)), powrot = budujPowrot(os, K, bryla);
+    var tB = bryla.dolot, b1 = bryla.przyJadrze, T0 = bryla.koniec;
+
+    function pozycja(t) {
+      if (t < P('rzeka/3')) return pozNoc(t);
+      if (t < tL) return pozRzeka(t);
+      if (t < l6k) return pozLinia(t);
+      if (t < tB) return pozDroga(t);
+      return t < T0 ? bryla.pozycja(t) : powrot.pozycja(t);
+    }
+
+    /* wzrok od Ziemi do aphelium */
+    function doSlonca(t) { return V.norm(V.mul(pozycja(t), -1)); }
+    function doZiemi22(t) { return V.norm(V.sub(E22, pozycja(t))); }
+    // Kierunek `st` stopni od lotu w płaszczyźnie styczna–Słońce, w chwili t.
+    function odLotu(t, st) {
+      var T = styczna(postepDrogi(t)), s = doSlonca(t), n = V.norm(V.sub(s, V.mul(T, V.dot(s, T))));
+      return V.add(V.mul(T, Math.cos(st * DEG)), V.mul(n, Math.sin(st * DEG)));
+    }
+    // Cel przechodzi z punktu na północ od Warszawy w środek Ziemi, gdy krawędź zamyka się w kulę.
+    function celNocy(t) { return mieszanka(noc.cel, E17, Kino.smooth((t - P('odjazd/1')) / (P('odjazd/3') - P('odjazd/1')))); }
+    var l8k = KO('linia/8'), n2 = (P('nad-drogami/2') + KO('nad-drogami/2')) / 2, n3 = KO('nad-drogami/3') + 2, s1 = P('najdalej/1') + 1, s4 = P('najdalej/4');
+    var LZ = Kino.slerp(Kino.slerp(doZiemi22(P('linia/8')), doZiemi22(l8k), 0.5), doSlonca(l8k), 0.1);
+    var LD = odLotu(n3, 130), LJ = odchyl(doSlonca(s1), LD, 12), LK = wGore(doSlonca(s4), 12);
+    var skos = V.norm(sumaW([0, 0, 0], Math.cos(30 * DEG), wzdluzStrugi, -Math.sin(30 * DEG), kuNici));
+    // Zwrot ku Ziemi zostawianej z tyłu. Poziom: jeden kierunek na całe linia/8, Ziemia przechodzi przez środek kadru.
+    // Pion: kadr jest na to za wąski, więc wzrok idzie za Ziemią między dwoma kierunkami (12,7° w bok od niej), z Ziemią
+    // 24° pod środkiem kadru; dłuższa droga, więc zwrot rusza już w połowie linia/4.
+    var l7 = P('linia/7'), l7k = KO('linia/7'), z7 = doZiemi22(l7k), z8 = doZiemi22(l8k);
+    var zwrotZ = pion ? [{ od: l6k, do: l7k, na: wGore(odchyl(z7, z8, 12.7), 24) }, { od: l7k, do: l8k, na: wGore(odchyl(z8, z7, 12.7), 24) }] :
+      [{ od: l7, do: l8p, na: LZ }];
+    // Przystanek zwrotu 43° przed kierunkiem wstecz (poziom: na starcie linia/7, pion: na końcu linia/6): ostatnia
+    // drobina ucieka za krawędź kadru, a wzrok wraca na pył dopiero z Ziemią-kropką.
+    var wstecz = V.mul(styczna(postepDrogi(l7)), -1), qZ1 = ustawienie(zwrotZ[0].na, [0, 1, 0]), qB, w7 = 1;
+    do { w7 -= 0.01; qB = miedzyUstawieniami(ustawienie(wzrokWPyle, [0, 1, 0]), qZ1, w7); } while (w7 > 0 && kat(osPatrzenia(qB), wstecz) < 43);
+    zwrotZ.unshift({ od: pion ? (P('linia/4') + KO('linia/4')) / 2 : P('linia/5'), do: pion ? l6k : l7, na: osPatrzenia(qB), gora: goraKadru(qB) });
+    // Radiant stoi 19° od pionu sceny, więc góra kadru jest tam dowolna: ta, przy której oba zwroty (od Ziemi i do linii)
+    // najmniej kręcą obrazem.
+    var PZ = pozRzeka(P('rzeka/6')), qZ = ustawienie(V.norm(V.sub(E22, PZ)), [0, 1, 0]), qL = ustawienie(wzrokWPyle, [0, 1, 0]);
+    var bokR = V.norm(V.cross(K.radiant, [0, 1, 0])), goraRadiantu, koszt = Infinity;
+    for (var ps = 0; ps < 360; ps += 5) {
+      var gR = Kino.rotate(bokR, K.radiant, ps * DEG), qR = ustawienie(K.radiant, gR);
+      var ile = Math.max(katUstawien(qZ, qR) / (KO('rzeka/6') - KO('rzeka/5')), katUstawien(qR, qL) / (P('linia/2') - tL));
+      if (ile < koszt) { koszt = ile; goraRadiantu = gR; }
+    }
+    var patrz = ciagWzroku(function (t, pos) { return V.norm(V.sub(celNocy(t), pos)); }, [
+      { od: KO('odjazd/7'), do: P('odjazd/8'), na: skos },
+      { od: KO('odjazd/8'), do: KO('odjazd/9'), na: function (t, pos) { return V.norm(V.sub(K.ziemia(zegarMs(os, t)), pos)); } },
+      { od: KO('rzeka/5'), do: KO('rzeka/6'), na: K.radiant, gora: goraRadiantu },
+      { od: tL, do: P('linia/2'), na: wzrokWPyle }
+    ].concat(zwrotZ, [
+      { od: l8k, do: n2, na: odLotu(KO('nad-drogami/2'), 35), gora: styczna(postepDrogi(KO('nad-drogami/2'))) },
+      { od: KO('nad-drogami/2') - 0.8, do: n3, na: LD, gora: styczna(postepDrogi(n3)) },
+      { od: n3, do: s1, na: LJ, gora: styczna(postepDrogi(n3)) },
+      { od: s1, do: s4, na: LK },
+      { od: tB, do: b1, na: bryla.wzrok }
+    ]));
+
+    // Odległość celu: do ciała, wobec którego widać ruch (Ziemia, potem jądro, potem znowu Ziemia).
+    function odlCelu(t, pos) {
+      if (t < P('odjazd/3')) return V.len(V.sub(celNocy(t), pos));
+      if (t < P('rzeka/3')) return V.len(V.sub(K.ziemia(zegarMs(os, t)), pos));
+      if (t < tB) {                                     // od linia/7 cel co najmniej 60 j. przed kamerą
+        var dE = V.len(V.sub(E22, pos)), w = Kino.smooth((t - P('linia/5')) / (l6k - P('linia/5')));
+        return w > 0 ? Kino.logLerp(dE, Math.max(60, dE), w) : dE;
+      }
+      var doJ = V.len(V.sub(jadro, pos));
+      if (t < b1) return Kino.logLerp(V.len(V.sub(E22, pos)), doJ, Kino.smooth((t - tB) / (b1 - tB)));
+      if (t < T0) return Kino.logLerp(doJ, V.len(V.sub(E26, pos)), Kino.smooth((t - KO('bryla/5')) / (T0 - KO('bryla/5'))));
+      return V.len(V.sub(powrot.cel(t), pos));
+    }
+    return {
+      pozycja: pozycja, cel: odlCelu,
+      wzrok: function (t, pos) {
+        if (t >= T0) return { kier: powrot.wzrok(t, pos), roll: 0 };
+        var q = patrz(t, pos), l = osPatrzenia(q);
+        return { kier: l, roll: przechyl(l, goraKadru(q)) };
+      }
+    };
+  }
+
+  // Tor liczy się raz na parę (oś, kotwice); poza i stan pytają o niego co klatkę.
+  var TORY = new WeakMap();
+  function tor(os, K) {
+    var dlaOsi = TORY.get(os);
+    if (!dlaOsi) TORY.set(os, dlaOsi = new WeakMap());
+    var x = dlaOsi.get(K);
+    if (!x) dlaOsi.set(K, x = zbuduj(os, K));
+    return x;
+  }
+
+  // Pionowe pole widzenia: 48° od 16:9 wzwyż, 60° od kwadratu do telefonu w pionie, pomiędzy liniowo.
+  function pole(aspekt) { return 48 + 12 * przytnij((16 / 9 - aspekt) / (16 / 9 - 1)); }
+
+  function poza(os, t, K) {
+    t = Math.max(0, Math.min(os.calosc, t));
+    var x = tor(os, K), pos = x.pozycja(t), l = x.wzrok(t, pos);
+    return { pos: pos, target: V.add(pos, V.mul(l.kier, x.cel(t, pos))), roll: l.roll, fov: pole(K.aspekt) };
+  }
+
+  /* ---------- stan ---------- */
+  var PRZEJSCIE = 0.8;                                  // s miękkiego przejścia krycia
+  var ETYKIETA_OD = 0.3, ETYKIETA_DO = 0.6;             // [j.] od środka Ziemi: napis „Warszawa” pełny / zgaszony
+
+  function wchodzi(t, od, doT) { return Kino.smooth((t - od) / (doT - od)); }
+  // Wartość z USTAWIEŃ dla ujęcia, z przejściem na początku ujęcia.
+  function zUstawien(os, t, wartosci) {
+    var x = Os.lokalizuj(os, t), teraz = wartosci[x.id];
+    if (!x.i) return teraz;
+    var bylo = wartosci[os.ujecia[x.i - 1].id];
+    return bylo + (teraz - bylo) * Kino.smooth(x.local / PRZEJSCIE);
+  }
+
+  // Pył przy kamerze: pełny od 0,9 promienia strugi w głąb i do 2 j./s, zero poza strugą i od 3,5 j./s.
+  function pylChwili(os, x, K, t) {
+    var h = 1 / 120, od = Math.max(0, t - h), po = Math.min(os.calosc, t + h);
+    var v = V.len(V.sub(x.pozycja(po), x.pozycja(od))) / (po - od);
+    if (v >= 3.5) return 0;
+    return Kino.smooth((K.R - K.odOsi(x.pozycja(t))) / (0.1 * K.R)) * (1 - Kino.smooth((v - 2) / 1.5));
+  }
+  // Średnia z okna długości przejścia, prawie całego przed kamerą: sam wzór gaśnie w wyjściu ze strugi w 0,3 s, a średnia
+  // nie może szybciej niż w 0,8 s. Okno sięga naprzód, żeby w powrocie pył był pełny już na słowach „Obok ciebie wisi drobina”.
+  function pylKamery(os, x, K, t) {
+    var N = 10, suma = 0;
+    for (var i = 0; i < N; i++) suma += pylChwili(os, x, K, Math.max(0, Math.min(os.calosc, t + PRZEJSCIE * ((i + 0.5) / N - 0.1))));
+    return suma / N;
+  }
+
+  // Krycia 0–1 obiektów sceny w chwili t.
+  function stan(os, t, K) {
+    t = Math.max(0, Math.min(os.calosc, t));
+    function P(id) { return Os.poczatek(os, id); }
+    function KO(id) { return Os.koniec(os, id); }
+    function start(id) { return os.ujecia.filter(function (u) { return u.id === id; })[0].start; }
+    var x = tor(os, K), pos = x.pozycja(t), d = K.odOsi(pos);
+    var ms = zegarMs(os, t), rel = V.sub(pos, K.ziemia(ms)), r = V.len(rel);
+    var nadHoryzontem = V.dot(K.warszawa(ms), rel) / r - K.rZ / r;      // > 0: kamera widzi miasto
+    var l7 = P('linia/7'), l8 = P('linia/8'), l8k = KO('linia/8'), przedPowrotem = 1 - wchodzi(t, KO('powrot/1'), P('powrot/2'));
+    var radiant = wchodzi(t, P('rzeka/6'), P('rzeka/6') + PRZEJSCIE) * (1 - wchodzi(t, start('linia'), start('linia') + PRZEJSCIE));
+    return {
+      warszawa: Kino.smooth(nadHoryzontem / 0.05) * (1 - Kino.smooth(Math.log(r / ETYKIETA_OD) / Math.log(ETYKIETA_DO / ETYKIETA_OD))),
+      pyl: pylKamery(os, x, K, t),
+      struga: 1 - 0.94 * Kino.smooth(Math.log(d / 10) / Math.log(6)),
+      orbitaKomety: wchodzi(t, start('linia'), start('linia') + PRZEJSCIE) * przedPowrotem,
+      niedzwiedzica: radiant,
+      promien: radiant,
+      orbitaZiemi: wchodzi(t, start('nad-drogami'), start('nad-drogami') + PRZEJSCIE) * przedPowrotem,
+      bryla: wchodzi(t, P('najdalej/4'), P('najdalej/4') + PRZEJSCIE),
+      kropka: wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, (l8 + l8k) / 2, l8k)),
+      punkty: wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, start('powrot'), start('powrot') + PRZEJSCIE)),
+      galaktyki: zUstawien(os, t, USTAWIENIA.galaktyki),
+      pas: zUstawien(os, t, USTAWIENIA.pas)
+    };
+  }
+
   var api = {
+    poza: poza, stan: stan,
     UJECIA: UJECIA, LEKTOR: LEKTOR, USTAWIENIA: USTAWIENIA,
     wszystkieWersy: wszystkieWersy, zegarMs: zegarMs, kotwice: kotwice
   };
