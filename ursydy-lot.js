@@ -141,7 +141,9 @@
     galaktyki: { noc: 0, odjazd: 0, rzeka: 0, linia: 0, 'nad-drogami': 1, najdalej: 1, bryla: 1, powrot: 0 },
     pas: { noc: 0, odjazd: 0, rzeka: 0, linia: 0, 'nad-drogami': 1, najdalej: 1, bryla: 1, powrot: 1 },
     zorza: 0.3, biolum: 0, skosPoludnie: 22, skosCel: 10,   // [°] kamera na południe od Warszawy, cel na północ; 0 i 0 = pion
-    strugaPx: 2.5, strugaKrycie: 0.95, nicPx: 2.5, nicKrycie: 0.9, sierp: 29   // sierp: kąt kamery od osi cienia na końcu `bryla` [°]
+    strugaPx: 2.5, strugaKrycie: 0.95, nicPx: 2.5, nicKrycie: 0.9,
+    kropkaStruga: 0.4, kropkaNic: 0.1,                    // przygaszenie strugi i nici, gdy Ziemia jest kropką: inaczej punkt w nich ginie; 1 = bez przygaszenia
+    sierp: 29   // sierp: kąt kamery od osi cienia na końcu `bryla` [°]
   };
 
   function wszystkieWersy() {
@@ -626,17 +628,18 @@
     var ms = zegarMs(os, t), rel = V.sub(pos, K.ziemia(ms)), r = V.len(rel);
     var nadHoryzontem = V.dot(K.warszawa(ms), rel) / r - K.rZ / r;      // > 0: kamera widzi miasto
     var l7 = P('linia/7'), l8 = P('linia/8'), l8k = KO('linia/8'), przedPowrotem = 1 - wchodzi(t, KO('powrot/1'), P('powrot/2'));
+    var kropka = wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, (l8 + l8k) / 2, l8k));
     var radiant = wchodzi(t, P('rzeka/6'), P('rzeka/6') + PRZEJSCIE) * (1 - wchodzi(t, start('linia'), start('linia') + PRZEJSCIE));
     return {
       warszawa: Kino.smooth(nadHoryzontem / 0.05) * (1 - Kino.smooth(Math.log(r / ETYKIETA_OD) / Math.log(ETYKIETA_DO / ETYKIETA_OD))),
       pyl: pylKamery(os, x, K, t),
-      struga: 1 - 0.94 * Kino.smooth(Math.log(d / 10) / Math.log(6)),
-      orbitaKomety: wchodzi(t, start('linia'), start('linia') + PRZEJSCIE) * przedPowrotem,
+      struga: (1 - 0.94 * Kino.smooth(Math.log(d / 10) / Math.log(6))) * (1 - (1 - USTAWIENIA.kropkaStruga) * kropka),
+      orbitaKomety: wchodzi(t, start('linia'), start('linia') + PRZEJSCIE) * przedPowrotem * (1 - (1 - USTAWIENIA.kropkaNic) * kropka),
       niedzwiedzica: radiant,
       promien: radiant,
       orbitaZiemi: wchodzi(t, start('nad-drogami'), start('nad-drogami') + PRZEJSCIE) * przedPowrotem,
       bryla: wchodzi(t, P('najdalej/4'), P('najdalej/4') + PRZEJSCIE),
-      kropka: wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, (l8 + l8k) / 2, l8k)),
+      kropka: kropka,
       punkty: wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, start('powrot'), start('powrot') + PRZEJSCIE)),
       galaktyki: zUstawien(os, t, USTAWIENIA.galaktyki),
       pas: zUstawien(os, t, USTAWIENIA.pas)

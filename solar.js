@@ -6551,7 +6551,10 @@ function kinoKlatka(F, t){
     if(F.warstwaRojow) rojeOdswiez();
   }
   const p = kinoHak(F, 'poza', t);
-  if(p) kinoKamera(p);
+  if(p){ kinoKamera(p); kino.padle.brakPozy = false; }
+  else if(!kino.padle.poza && !kino.padle.brakPozy){                      // hak nie rzucił, a pozy nie dał: też jeden wpis na serię
+    console.error('kino poza: hak nic nie zwrócił'); kino.padle.brakPozy = true;
+  }
   kinoHak(F, 'klatka', t);
   const dEl = document.getElementById('kDate'), data = F.data ? kinoHak(F, 'data', t) : null;
   dEl.textContent = data || ''; dEl.classList.toggle('show', !!data);
@@ -7113,10 +7116,10 @@ FILMY_SCENY['mrugniecie'] = {
 
 /* ============================================================
    Film Ursydy
-   Klocki sceny filmu „Ursydy: lot przez żywy Układ”: skala filmu, punkty planet i Ziemi, napisy w scenie, pył przy
-   kamerze i bryła jądra komety.
-   Wołają je tylko haki filmu (start, klatka, sprzątanie), nic z pętli `animate`. Liczby gustu: UrsydyLot.USTAWIENIA.
-   `st` = wynik UrsydyLot.stan; `st` = null chowa obiekty i cofa to, co włączyło wywołanie z `st`.
+   „Ursydy: lot przez żywy Układ” (?ursydy, ukryty w rejestrze): najpierw klocki sceny (skala filmu, punkty planet
+   i Ziemi, napisy w scenie, pył przy kamerze, bryła jądra komety, krycie obiektów sceny), na końcu haki filmu.
+   Klocki wołają tylko haki (start, klatka, sprzątanie), nic z pętli `animate`. Oś czasu, pozy, krycia i liczby gustu:
+   ursydy-lot.js. `st` = wynik UrsydyLot.stan; `st` = null chowa obiekty i cofa to, co włączyło wywołanie z `st`.
    ============================================================ */
 const URS_SKALA_SLONCA = 0.25;                   // Słońce w filmie: 2,25 j. zamiast 9
 const URS_ASTERYZM = 'Mała Niedźwiedzica';
@@ -7129,6 +7132,10 @@ const urs = {
   warszawa:null, gwiazdy:null,                   // napisy w scenie
   punktyPlanet:null, punktZiemi:null,
   pyl:null, bryla:null,
+  os:null, K:null,                               // oś czasu i kotwice bieżącego odtworzenia
+  przed:null,                                    // przełączniki widza sprzed filmu
+  tlo:new Map(),                                 // obiekty sceny sterowane przez ursKrycie → ich stan sprzed filmu
+  roje:'', wczytajOd:0,
 };
 
 /* Skala filmu: mała Ziemia („Żywa”), planety w tej samej proporcji, mniejsze Słońce, bez księżyców. */
@@ -7325,5 +7332,154 @@ function ursBryla(krycie, buduj){
   o.material.opacity = krycie;
   o.material.transparent = krycie < 1;
 }
+
+/* Krycie 0–1 obiektu sceny (galaktyki, pas planetoid, linie orbit, asteryzm): mnoży krycie jego materiałów, 0 chowa.
+   Pierwsze wywołanie zapamiętuje stan sprzed filmu, ursOddajTlo() go przywraca. */
+function ursKrycie(o, krycie){
+  if(!o) return;                                                   // zbiór jeszcze się nie zbudował
+  let p = urs.tlo.get(o);
+  if(!p){
+    p = { visible:o.visible, krycie:NaN, materialy:[] };
+    o.traverse(x=>{ const m = x.material; if(m) p.materialy.push({ m, u:m.uniforms && m.uniforms.uKrycie, opacity:m.opacity, transparent:m.transparent }); });
+    p.materialy.forEach(z=>{ if(z.u) z.uKrycie = z.u.value; });
+    urs.tlo.set(o, p);
+  }
+  if(p.krycie === krycie) return;
+  p.krycie = krycie;
+  o.visible = krycie > 0;
+  p.materialy.forEach(z=>{ if(z.u) z.u.value = z.uKrycie*krycie; else { z.m.opacity = z.opacity*krycie; z.m.transparent = true; } });
+}
+function ursOddajTlo(){
+  urs.tlo.forEach((p, o)=>{
+    o.visible = p.visible;
+    p.materialy.forEach(z=>{ if(z.u) z.u.value = z.uKrycie; else { z.m.opacity = z.opacity; z.m.transparent = z.transparent; } });
+  });
+  urs.tlo.clear();
+}
+
+// Części warstwy rojów. Tylko przy zmianie: każde rojeFilm to pełny takt warstwy.
+function ursRoje(orbita, struga, promien){
+  const klucz = [orbita, struga, promien].join();
+  if(klucz === urs.roje) return;
+  urs.roje = klucz;
+  const { strugaPx, strugaKrycie, nicPx, nicKrycie } = UrsydyLot.USTAWIENIA;
+  rojeFilm('ursydy', { orbita, struga, promien, jadro:0, napisy:0 }, { strugaPx, strugaKrycie, nicPx, nicKrycie });
+}
+
+// Etykiety DOM, chmury i satelity: wyłączenie na czas filmu i powrót do wyboru widza (bez zapisu w localStorage)
+function ursPrzelaczniki(etykiety, warstwaEtykiet, chmury, satelity){
+  showLabels = etykiety; labelLayer.style.display = warstwaEtykiet; setToggle('tLabels', etykiety);
+  const c = bodies.find(b=>b.data.earth).data._clouds;
+  showClouds = chmury; if(c) c.visible = chmury && !geoActive; setToggle('tClouds', chmury);
+  sats.active = satelity;
+}
+
+function ursZiemiaOrbita(){                                         // linie planetOrbits powstają w kolejności `bodies`
+  return reality.planetOrbits[bodies.filter(b=>Ephemeris.REAL_PLANETS.some(p=>p.id===b.data.id)).findIndex(b=>b.data.earth)];
+}
+
+// Obiekty i materiały filmu, ukryte: renderer.compile obejmuje także niewidoczne, więc shadery nie powstają w środku filmu
+function ursBuduj(){
+  const zb = bodies.find(b=>b.data.earth);
+  zb._realMat = zb._realMat || zb.mesh.material;                   // jak w ursSkala
+  if(zb.mesh.material !== zb._liveMat){ setEarthLive(zb, true); setEarthLive(zb, false); }   // zostają materiał i niewidoczna atmosfera
+  const nosnik = new THREE.Mesh(zb.mesh.geometry, zb._liveMat);     // materiał bez obiektu w scenie się nie kompiluje
+  nosnik.visible = false; nosnik.raycast = function(){}; scene.add(nosnik);
+  ursPunkty({ punkty:0, kropka:0 });
+  if(!urs.warszawa){ urs.warszawa = ursNapis('#ffe2b0', zb.mesh); urs.gwiazdy = ursNapis('#bcd0ff', scene); }
+  ursPyl([0, 0, 0], 0, true);
+  ursBryla(0, true);
+  ursRoje(0, 0, 0);
+  // Struga z daleka to 5000 cząstek w kilkuset pikselach: zwykłe mieszanie sumuje je do pełnej bieli nawet przy kryciu 0,06.
+  // Maksimum zamiast sumy: piksel nie jest jaśniejszy niż jedna cząstka, więc krycie z UrsydyLot.stan działa z każdej odległości.
+  const struga = roje.byId.ursydy && roje.byId.ursydy.strugaFilm;
+  if(struga) Object.assign(struga, { blending:THREE.CustomBlending, blendEquation:THREE.MaxEquation, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor, premultipliedAlpha:true });
+}
+
+function ursKotwice(){ if(!urs.K || urs.K.aspekt !== camera.aspect) urs.K = UrsydyLot.kotwice(camera.aspect); return urs.K; }
+
+const URS_CZEKAJ_MS = 4000;                      // tyle od wczytania film czeka na asteryzmy
+const ursFmtData = new Intl.DateTimeFormat('pl-PL', { timeZone:'Europe/Warsaw', day:'numeric', month:'long', year:'numeric' });
+const ursFmtGodz = new Intl.DateTimeFormat('pl-PL', { timeZone:'Europe/Warsaw', hour:'2-digit', minute:'2-digit' });
+
+// UrsydyLot czytany dopiero w hakach: brak ursydy-lot.js nie może zatrzymać wczytania strony ani filmów 1 i 2.
+FILMY_SCENY['ursydy-lot'] = {
+  koniec: 'czern', warstwaRojow: true, pauzaWTle: true, lektor: true,
+  wczytaj(){ window.__urs = urs; urs.wczytajOd = performance.now(); buildAsterisms(); },
+  gotowy(){
+    if(!document.getElementById('loader').classList.contains('hide')) return false;
+    if(asterism.items.length) return true;
+    if(performance.now() - urs.wczytajOd < URS_CZEKAJ_MS) return false;
+    console.warn('Ursydy: brak danych asteryzmów, film gra bez Małej Niedźwiedzicy');
+    return true;
+  },
+  buduj(){
+    ursBuduj();
+    // po głównej obsłudze resize (nowe camera.aspect); film w pauzie nie ma klatek, więc kadr przelicza się tutaj
+    addEventListener('resize', ()=>{ if(kino.active && kino.paused) kinoKlatka(kinoFilm(), (kino.pausedAt - kino.t0)/1000); });
+  },
+  start(){
+    if(!urs.przed) urs.przed = [showLabels, labelLayer.style.display, showClouds, sats.active];
+    ursSkala(true);
+    ursPrzelaczniki(false, 'none', false, false);
+    reality.cometOrbits.concat(reality.cometMarkers).forEach(o=>ursKrycie(o, 0));
+    reality.planetOrbits.forEach(o=>ursKrycie(o, 1));
+    ursAsteryzm();
+    urs.roje = '';
+    urs.os = FilmOs.rozpisz(UrsydyLot.UJECIA, kino.daneLektora ? kino.daneLektora.czasy : null);
+    ursKotwice();
+  },
+  calosc: ()=>urs.os.calosc,
+  zegar: t=>UrsydyLot.zegarMs(urs.os, t),
+  ujecie: t=>FilmOs.lokalizuj(urs.os, t).id,
+  poza: t=>UrsydyLot.poza(urs.os, t, ursKotwice()),
+  klatka(t){                                                        // kamera ma już pozę i pole widzenia tej chwili
+    const st = UrsydyLot.stan(urs.os, t, urs.K);
+    ursRoje(st.orbitaKomety, st.struga, st.promien);
+    ursPunkty(st);
+    ursNapisy(st);
+    ursKrycie(asterism.root, st.niedzwiedzica);                     // linie gwiazdozbioru razem z jego napisem
+    ursKrycie(galaxyGroup, st.galaktyki);
+    ursKrycie(beltMesh, st.pas);
+    ursKrycie(ursZiemiaOrbita(), st.orbitaZiemi);
+    if(sats.points) sats.points.visible = false;                    // także zbiór, który doczytał się w trakcie filmu
+    ursPyl(camera.position.toArray(), st.pyl);
+    ursBryla(st.bryla);
+  },
+  napisy(){
+    const c = [];
+    urs.os.ujecia.forEach((u, i)=>{
+      const rozdzial = UrsydyLot.UJECIA[i].rozdzial;
+      if(rozdzial) c.push({ a:u.start + 0.3, b:u.start + 4.6, slot:'chapter', html:`<span>${rozdzial}</span>` });
+      u.wersy.forEach(w=>c.push({ a:w.start, b:w.gasnie, slot:'line', html:w.napis }));
+    });
+    return c;
+  },
+  data(t){
+    const h = 1/60, ms = UrsydyLot.zegarMs(urs.os, t);
+    const tempo = (UrsydyLot.zegarMs(urs.os, t + h) - UrsydyLot.zegarMs(urs.os, t - h))/(2000*h);
+    return `${ursFmtData.format(ms)}, ${ursFmtGodz.format(ms)}` + (tempo > 1.5 ? `  ·  czas ×${Kino.fmtInt(tempo)}` : '');
+  },
+  // Odwrotność start(). Obiekty filmu zostają ukryte (nie zwolnione): „Jeszcze raz” nie buduje ich w środku ujęcia.
+  sprzataj(){
+    rojeFilm('ursydy', null); urs.roje = '';
+    ursPunkty(null);
+    ursOddajTlo();                                                  // przed ursNapisy(null): to ono oddaje przełącznik asteryzmów
+    ursNapisy(null);
+    ursPyl([0, 0, 0], 0);
+    ursBryla(0);
+    if(urs.przed){ ursPrzelaczniki(...urs.przed); urs.przed = null; }   // przed ursSkala(false): ono przelicza włączone satelity
+    ursSkala(false);
+    kino.earthMs = 0;
+  },
+  zostan(){ focusBody('earth'); kinoZdejmijCzern(); },
+  get karta(){ return { tytul:'Ursydy', wiersze:[
+    { klasa:'k-sub', html:'Prawdziwe: daty, szerokość strugi, odległości, orbity i miejsce komety 22 grudnia 2026.' },
+    { klasa:'k-sub', html:'Dopowiedziane: Ziemia i planety są tu powiększone (Ziemia 41 razy), Słońce mniejsze niż w Układzie na żywo, Księżyc pominięty, a pył zagęszczony.' },
+    { klasa:'k-sub', html:'Tekst powstał z pomocą AI (Claude).' },
+    { klasa:'k-sub', tylkoZLektorem:true, html:`Czyta głos syntetyczny „${UrsydyLot.LEKTOR.glos}”. ${UrsydyLot.LEKTOR.atrybucja.join(' ')}` },
+    { klasa:'k-sub', html:'<a href="#zjawisko=ursydy&amp;krok=1">Zjawisko „Ursydy” krok po kroku</a>' },
+  ] }; },
+};
 
 if(kinoWpis) kinoUruchom(kinoWpis);

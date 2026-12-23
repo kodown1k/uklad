@@ -617,6 +617,13 @@
   #kino .k-chapter span{border-top:1px solid rgba(159,230,255,.35);border-bottom:1px solid rgba(159,230,255,.35);padding:.5em 1.2em}
   #kino .k-line{bottom:calc(var(--kbar) + 6vh);font-size:clamp(15px,1.75vw,24px);font-weight:300;
     letter-spacing:.02em}
+  /* Napisy filmu „Ursydy: lot” (56 zdań): węższa kolumna, najwyżej dwa wiersze w poziomie i trzy w pionie, pismo od
+     wysokości okna; nad nocną Ziemią (światła miast) podkład mocniejszy. */
+  #kino[data-film="ursydy-lot"] .k-line{width:min(92vw,60ch);margin:0 auto;padding:0;text-wrap:balance}
+  #kino[data-film="ursydy-lot"] .k-line::before{width:min(100vw,calc(100% + 40ch))}
+  #kino[data-film="ursydy-lot"]:is([data-ujecie="noc"],[data-ujecie="powrot"]) .k-line::before{
+    background:radial-gradient(closest-side,rgba(1,5,11,.8),rgba(1,5,11,.6) 60%,transparent)}
+  @media (orientation: landscape){ #kino[data-film="ursydy-lot"] .k-line{font-size:clamp(15px,2.36vh,40px)} }
   #kino .k-counter{top:calc(var(--kbar) + 9vh);left:5vw;right:auto;text-align:left;padding:0}
   #kino .k-big{font-family:"IBM Plex Mono",monospace;font-size:clamp(34px,6vw,84px);font-weight:300;color:#dff6ff}
   #kino .k-cap{font-family:"IBM Plex Mono",monospace;font-size:clamp(10px,1vw,13px);letter-spacing:.3em;text-transform:uppercase;color:#8fd8ff}

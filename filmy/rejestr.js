@@ -7,7 +7,8 @@
 (function (root) {
   var FILMY = [
     { id: 'voyager', tytul: 'Voyager 1 na granicy jednego dnia świetlnego', zapytanie: 'film', aliasy: ['kino'] },
-    { id: 'mrugniecie', tytul: 'Mrugnięcie — V-G-R z Ziemi do Voyagera 1', zapytanie: 'mrugniecie' }
+    { id: 'mrugniecie', tytul: 'Mrugnięcie — V-G-R z Ziemi do Voyagera 1', zapytanie: 'mrugniecie' },
+    { id: 'ursydy-lot', tytul: 'Ursydy: lot przez żywy Układ', zapytanie: 'ursydy', ukryte: true }
   ];
 
   function wymagaj(wpis, pola, co) {
