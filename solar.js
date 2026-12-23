@@ -375,7 +375,7 @@ function buildEarthMaterial(){
         vec3 lights = night * (1.0 - t) * 2.1;
         vec3 col = mix(vec3(0.0), day, t) + lights;
         // subtle ocean specular highlight toward the sun
-        float ocean = 1.0 - texture2D(specTex, vUv).r;
+        float ocean = texture2D(specTex, vUv).r;
         vec3 V = normalize(cameraPosition - vPosW);
         vec3 H = normalize(normalize(sunDir) + V);
         float s = pow(max(dot(N,H),0.0), 24.0) * ocean * t;
@@ -598,7 +598,7 @@ function buildEarthLiveMaterial(){
         vec3 nightc = texture2D(nightTex, vUv).rgb;
         vec3 lights = nightc * (1.0 - t) * 2.6;          // światła miast — wzmocnione (baza: 2.1)
         vec3 col = mix(vec3(0.0), dayc, t) + lights;
-        float ocean = 1.0 - texture2D(specTex, vUv).r;
+        float ocean = texture2D(specTex, vUv).r;
         vec3 V = normalize(cameraPosition - vPosW);
         vec3 H = normalize(normalize(sunDir) + V);
         float s = pow(max(dot(N,H),0.0), 24.0) * ocean * t;
@@ -807,6 +807,19 @@ const bodies = []; // {data, pivot, mesh, group}
 const labelEls = {};
 const labelLayer = document.getElementById('labels');
 const flowOrbitMats = [];                       // materiały Kepler-flow (uTime aktualizowany w animate)
+// Impuls biegnący po linii: wspólny dla linii orbit (buildFlowOrbit) i nici orbity komety w filmie (rojeNic).
+// Tu, a nie przy buildFlowOrbit: orbity księżyców powstają wcześniej. uKrycie mnoży końcową alfę.
+const FLOW_FRAG = `
+  #include <common>
+  #include <logdepthbuf_pars_fragment>
+  uniform vec3 uColor; uniform float uTime, uSpeed, uBase, uKrycie; varying float vPhase;
+  void main(){
+    #include <logdepthbuf_fragment>
+    float behind = fract(uTime*uSpeed - vPhase);   // 0 tuż za głową impulsu
+    float head = exp(-behind*6.0);                  // jasna głowa + zanikający warkocz
+    float a = uBase + head*0.9;
+    gl_FragColor = vec4(uColor * (0.6 + head*1.4), a*uKrycie);
+  }`;
 
 PLANETS.forEach(p=>{
   // pivot at sun, rotates to create orbit; group holds the planet at orbit distance
@@ -1117,7 +1130,7 @@ function buildFlowOrbit(points, phases, colorHex, opts){
   const mat = new THREE.ShaderMaterial({
     extensions:{ fragDepth:true }, transparent:true, depthWrite:false,
     uniforms:{ uColor:{value:new THREE.Color(colorHex)}, uTime:{value:0},
-      uSpeed:{value:0.12}, uBase:{value:(opts&&opts.opacity)||0.3} },
+      uSpeed:{value:0.12}, uBase:{value:(opts&&opts.opacity)||0.3}, uKrycie:{value:1} },
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -1126,17 +1139,7 @@ function buildFlowOrbit(points, phases, colorHex, opts){
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
         #include <logdepthbuf_vertex>
       }`,
-    fragmentShader:`
-      #include <common>
-      #include <logdepthbuf_pars_fragment>
-      uniform vec3 uColor; uniform float uTime, uSpeed, uBase; varying float vPhase;
-      void main(){
-        #include <logdepthbuf_fragment>
-        float behind = fract(uTime*uSpeed - vPhase);   // 0 tuż za głową impulsu
-        float head = exp(-behind*6.0);                  // jasna głowa + zanikający warkocz
-        float a = uBase + head*0.9;
-        gl_FragColor = vec4(uColor * (0.6 + head*1.4), a);
-      }`
+    fragmentShader:FLOW_FRAG
   });
   flowOrbitMats.push(mat);
   return new THREE.Line(g, mat);
@@ -5875,6 +5878,9 @@ const ROJE_TAKT_MS = 1000;
 const ROJE_LUK_AU = 0.6;                        // pół długości łuku strugi, mierzone wzdłuż orbity strumienia
 const ROJE_PUNKTY = 5000;                       // liczba cząstek strugi (umowna, nie pomiar gęstości pyłu)
 const ROJE_PROMIEN_N = 48;                      // odcinki promienia radiantu
+const ROJE_ORBITA_N = 8192;                     // próbki orbity ciała macierzystego: przy 256 odcinek pod aphelium ma ok. 15 j.
+const ROJE_STRUGA_KRYCIE = 0.55, ROJE_PROMIEN_KRYCIE = 0.45;   // wygląd sceny
+const ROJE_GASNIECIE = 0.2;                     // struga w filmie: ułamek łuku z każdej strony, na którym gaśnie
 const ROJE_FONT_PX = 40, ROJE_FONT = `600 ${ROJE_FONT_PX}px "Space Grotesk"`;   // krój na kanwie napisu
 const ROJE_KROJ_PX = 12, ROJE_KRAZEK_PX = 8;    // na ekranie: wysokość kroju napisów i bok sprite'a jądra [px]
 
@@ -5937,9 +5943,10 @@ function rojeOs(roj, maks){
 function rojeStruga(roj, os, R){
   const los = seededRng(roj.id);
   const dl = [0]; for(let i=1; i<os.length; i++) dl.push(dl[i-1] + os[i].distanceTo(os[i-1]));
-  const pos = new Float32Array(ROJE_PUNKTY*3), T = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), P = new THREE.Vector3();
+  const pos = new Float32Array(ROJE_PUNKTY*3), wzdluz = new Float32Array(ROJE_PUNKTY), T = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), P = new THREE.Vector3();
   for(let k=0; k<ROJE_PUNKTY; k++){
     const d = los()*dl[dl.length-1];
+    wzdluz[k] = d/dl[dl.length-1];
     let i = 1; while(i < dl.length-1 && dl[i] < d) i++;
     P.lerpVectors(os[i-1], os[i], (d - dl[i-1])/(dl[i] - dl[i-1]));
     T.subVectors(os[i], os[i-1]).normalize();
@@ -5949,7 +5956,70 @@ function rojeStruga(roj, os, R){
     P.addScaledVector(U, r*Math.cos(fi)).addScaledVector(V, r*Math.sin(fi)).toArray(pos, k*3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  return new THREE.Points(g, new THREE.PointsMaterial({color:0xcfe8d6, size:1.6, sizeAttenuation:false, transparent:true, opacity:0.55, depthWrite:false}));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({color:0xcfe8d6, size:1.6, sizeAttenuation:false, transparent:true, opacity:ROJE_STRUGA_KRYCIE, depthWrite:false}));
+  pts.userData.wzdluz = wzdluz;                 // miejsce cząstki na łuku (0–1), dla gaśnięcia końców w filmie
+  return pts;
+}
+
+// Materiał strugi w filmie (rozmiar i krycie z `wyglad`): kolor wierzchołków RGBA, krycie gaśnie na obu końcach łuku.
+// Materiał sceny nie czyta koloru wierzchołków, więc poza filmem atrybut niczego nie zmienia.
+function rojeStrugaFilm(struga){
+  const t = struga.userData.wzdluz, kol = new Float32Array(t.length*4);
+  for(let k=0; k<t.length; k++) kol.set([1, 1, 1, Math.min(1, t[k]/ROJE_GASNIECIE, (1 - t[k])/ROJE_GASNIECIE)], k*4);
+  struga.geometry.setAttribute('color', new THREE.BufferAttribute(kol, 4));
+  return new THREE.PointsMaterial({color:struga.material.color, sizeAttenuation:false, vertexColors:true, transparent:true, depthWrite:false});
+}
+
+// Nić: orbita komety w filmie jako pasek z trójkątów o stałej szerokości w pikselach (linewidth w r128 nic nie robi;
+// docs/material-filmowy.md). Dwa wierzchołki na punkt linii, sąsiedzi w atrybutach. Kierunek odcinka liczony we
+// współrzędnych jednorodnych, więc nie odwraca się, gdy sąsiad leży za kamerą.
+function rojeNic(linia){
+  const p = linia.geometry.attributes.position, f = linia.geometry.attributes.phase, n = p.count;
+  const zamknieta = new THREE.Vector3().fromBufferAttribute(p, 0).distanceTo(new THREE.Vector3().fromBufferAttribute(p, n-1)) < 0.01;
+  const pos = new Float32Array(n*6), poprz = new Float32Array(n*6), nast = new Float32Array(n*6),
+    faza = new Float32Array(n*2), strona = new Float32Array(n*2), tr = [];
+  for(let i=0; i<n; i++){
+    const a = i > 0 ? i-1 : (zamknieta ? n-2 : 0), b = i < n-1 ? i+1 : (zamknieta ? 1 : n-1);
+    for(let s=0; s<2; s++){
+      const w = 2*i + s;
+      pos.set([p.getX(i), p.getY(i), p.getZ(i)], w*3);
+      poprz.set([p.getX(a), p.getY(a), p.getZ(a)], w*3);
+      nast.set([p.getX(b), p.getY(b), p.getZ(b)], w*3);
+      faza[w] = f.getX(i); strona[w] = s ? 1 : -1;
+    }
+    if(i < n-1) tr.push(2*i, 2*i+1, 2*i+2, 2*i+2, 2*i+1, 2*i+3);
+  }
+  const g = new THREE.BufferGeometry();
+  Object.entries({position:[pos, 3], poprz:[poprz, 3], nast:[nast, 3], phase:[faza, 1], strona:[strona, 1]})
+    .forEach(([nazwa, [dane, ile]])=>g.setAttribute(nazwa, new THREE.BufferAttribute(dane, ile)));
+  g.setIndex(tr);
+  const u = linia.material.uniforms;
+  const mat = new THREE.ShaderMaterial({
+    extensions:{ fragDepth:true }, transparent:true, depthWrite:false, side:THREE.DoubleSide,
+    uniforms:{ uColor:{value:u.uColor.value.clone()}, uTime:{value:u.uTime.value}, uSpeed:{value:u.uSpeed.value},
+      uBase:{value:0}, uKrycie:{value:1}, uPx:{value:1}, uOkno:{value:new THREE.Vector2(1, 1)} },
+    vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute vec3 poprz, nast; attribute float phase, strona; varying float vPhase;
+      uniform float uPx; uniform vec2 uOkno;
+      vec2 kierunek(vec4 a, vec4 b){ vec2 d = (b.xy*a.w - a.xy*b.w) * uOkno; float l = length(d); return l > 0.0 ? d/l : vec2(0.0); }
+      void main(){ vPhase = phase;
+        mat4 M = projectionMatrix * modelViewMatrix;
+        vec4 P = M * vec4(position,1.0);
+        vec2 doP = kierunek(M * vec4(poprz,1.0), P), zP = kierunek(P, M * vec4(nast,1.0)), d = doP + zP;
+        if(length(d) < 0.001) d = length(doP) > 0.0 ? doP : zP;
+        d = normalize(d);
+        gl_Position = P;
+        gl_Position.xy += vec2(-d.y, d.x) * strona * uPx / uOkno * P.w;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader:FLOW_FRAG
+  });
+  flowOrbitMats.push(mat);
+  const nic = new THREE.Mesh(g, mat);
+  nic.visible = false;
+  return nic;
 }
 
 function rojeZbuduj(roj){
@@ -5959,7 +6029,7 @@ function rojeZbuduj(roj){
   let orbita = null;
   if(!COMETS.some(c=>c.id === roj.cialo.kometaSceny)){
     const el = ZjawiskaRoje.elementyDoPositionAt(roj.cialo.orbita);
-    orbita = buildFlowOrbit(Ephemeris.sampleOrbit(el, maks, 256).map(eclToScene), Ephemeris.sampleOrbitPhases(el, maks, 256), 0x9be0b4, {opacity:0.4});
+    orbita = buildFlowOrbit(Ephemeris.sampleOrbit(el, maks, ROJE_ORBITA_N).map(eclToScene), Ephemeris.sampleOrbitPhases(el, maks, ROJE_ORBITA_N), 0x9be0b4, {opacity:0.4});
     grp.add(orbita);
   }
   // znacznik jądra: krążek o stałym rozmiarze na ekranie (skala w rojeTakt), bez komy i ogonów
@@ -5971,7 +6041,7 @@ function rojeZbuduj(roj){
   const R = ZjawiskaRoje.szerokoscStrugi(roj, rok)/2*AU_SCALE;      // promień strugi [j. sceny]
   const struga = rojeStruga(roj, os, R);
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ROJE_PROMIEN_N+1)*3), 3));
-  const promien = new THREE.Line(pg, new THREE.LineBasicMaterial({color:0xffd9a0, transparent:true, opacity:0.45, depthWrite:false}));
+  const promien = new THREE.Line(pg, new THREE.LineBasicMaterial({color:0xffd9a0, transparent:true, opacity:ROJE_PROMIEN_KRYCIE, depthWrite:false}));
   promien.frustumCulled = false;                                    // końce zmieniają się w takcie
   const napisRadiantu = rojeNapis('#ffe2b3');
   napisRadiantu.material.depthTest = true;                          // leży na niebie: planeta przed nim go zasłania
@@ -5983,7 +6053,8 @@ function rojeZbuduj(roj){
   napisNazwy.position.copy(eclToScene(Ephemeris.positionAt(zr, maks))).addScaledVector(wzdluz, wzdluz.y < 0 ? R : -R);
   grp.add(jadro, napisJadra, struga, promien, napisRadiantu, napisNazwy);
   scene.add(grp);
-  roje.byId[roj.id] = { roj, grp, os, R, orbita, struga, jadro, napisJadra, promien, napisRadiantu, napisNazwy, reczny:null };   // reczny: null = decyduje przełącznik albo sezon
+  roje.byId[roj.id] = { roj, grp, os, R, orbita, struga, jadro, napisJadra, promien, napisRadiantu, napisNazwy, reczny:null,   // reczny: null = decyduje przełącznik albo sezon
+    film:null, strugaScena:struga.material, strugaFilm:null, nic:null };   // film: części warstwy sterowane przez film (rojeFilm)
 }
 
 const rojeCialoOpis = (roj, p) => `${roj.cialo.nazwa} · ${Math.hypot(p.x, p.y, p.z).toFixed(2).replace('.', ',')} AU od Słońca`;
@@ -6008,19 +6079,44 @@ function rojeZiemiaUcieka(jd, ziemia){
   return eclToScene(Ephemeris.positionAt(el, dalej)).distanceTo(eclToScene(Ephemeris.positionAt(el, jd))) > effRadius(ziemia.data);
 }
 
+// Krycia, materiały i widoczność części: z filmu (o.film) albo ze sceny. Ustawia wszystko za każdym taktem, więc oddanie
+// warstwy (o.film = null) przywraca scenę bez osobnej ścieżki. Woła tylko rojeTakt.
+function rojeCzesci(o){
+  const f = o.film, w = f && f.wyglad, k = n => f ? (f[n] || 0) : 1, jest = n => k(n) > 0.002;
+  if(w && !o.strugaFilm) o.strugaFilm = rojeStrugaFilm(o.struga);
+  o.struga.material = w ? o.strugaFilm : o.strugaScena;
+  if(w) o.struga.material.size = w.strugaPx;
+  o.struga.material.opacity = (w ? w.strugaKrycie : ROJE_STRUGA_KRYCIE)*k('struga');
+  o.promien.material.opacity = ROJE_PROMIEN_KRYCIE*k('promien');
+  o.jadro.material.opacity = o.napisJadra.material.opacity = k('jadro');
+  o.napisRadiantu.material.opacity = o.napisNazwy.material.opacity = k('napisy');
+  o.struga.visible = jest('struga'); o.jadro.visible = jest('jadro');
+  if(!o.orbita) return;                                             // orbitę ciała z COMETS rysuje scena
+  if(w && !o.nic){ o.nic = rojeNic(o.orbita); o.grp.add(o.nic); }
+  o.orbita.material.uniforms.uKrycie.value = k('orbita');
+  o.orbita.visible = !w && (f ? jest('orbita') : showOrbits);
+  if(!o.nic) return;
+  o.nic.visible = !!w && jest('orbita');
+  if(!w) return;
+  const u = o.nic.material.uniforms;
+  u.uBase.value = w.nicKrycie; u.uPx.value = w.nicPx; u.uKrycie.value = k('orbita'); u.uOkno.value.set(innerWidth, innerHeight);
+}
+
 // JEDYNY pisarz widoczności, pozycji i napisów warstwy (poza chowaniem Układu w setSceneVisible) oraz stanu pola przełącznika
 function rojeTakt(){
   const jd = Ephemeris.julianDate(probeClockMs());
-  const wUkladzie = cosmos.scale === 'system' && cosmos.systemId === 'sol' && !kino.active;
+  const wUkladzie = cosmos.scale === 'system' && cosmos.systemId === 'sol' && (!kino.active || !!(kinoFilm() || {}).warstwaRojow);
   Object.values(roje.byId).forEach(o=>{
     const wlaczona = roje.wybor === '1' || (roje.wybor !== '0' && ZjawiskaRoje.aktywny(o.roj, jd) > 0);
-    o.grp.visible = wUkladzie && (o.reczny !== null ? o.reczny : wlaczona);
+    const f = o.film;                                               // film pokazuje warstwę bez względu na sezon i wybór widza
+    o.grp.visible = wUkladzie && (!!f || (o.reczny !== null ? o.reczny : wlaczona));
+    rojeCzesci(o);
     if(!o.grp.visible) return;
-    if(o.orbita) o.orbita.visible = showOrbits;
     const ziemia = bodies.find(b=>b.data.id === 'earth');
-    o.promien.visible = !rojeZiemiaUcieka(jd, ziemia);
-    o.napisJadra.visible = o.napisNazwy.visible = showLabels;
-    o.napisRadiantu.visible = showLabels && o.promien.visible;
+    o.promien.visible = (!f || f.promien > 0.002) && !rojeZiemiaUcieka(jd, ziemia);
+    o.napisJadra.visible = f ? f.jadro > 0.002 : showLabels;
+    o.napisNazwy.visible = f ? f.napisy > 0.002 : showLabels;
+    o.napisRadiantu.visible = f ? f.napisy > 0.002 : showLabels && o.promien.visible;
     const p = ZjawiskaRoje.pozycjaCiala(o.roj, jd);
     o.jadro.position.copy(eclToScene(p)); o.napisJadra.position.copy(o.jadro.position);
     o.jadro.scale.setScalar(ROJE_KRAZEK_PX/rojeNaPx());
@@ -6049,7 +6145,16 @@ function rojeOdswiez(){
     setToggle('tRoje', false); document.getElementById('tRoje').classList.add('dis');   // nieczynny do pierwszego udanego taktu
   }
 }
-// Widoczność ręczna: true / false; null wraca do automatu. Poza Układem i w filmie warstwa i tak jest ukryta.
+// Film sceny z `warstwaRojow` steruje częściami warstwy: `czesci` = { orbita, struga, promien, jadro, napisy }, krycia 0–1
+// (0 albo brak = niewidoczna), mnożone przez krycie z `wyglad` = { strugaPx, strugaKrycie, nicPx, nicKrycie }, a bez niego
+// przez krycie sceny. `czesci` = null oddaje warstwę widzowi i sezonowi. false = nieznany rój albo warstwa nie wstała.
+function rojeFilm(id, czesci, wyglad){
+  const o = roje.byId[id]; if(!o) return false;
+  o.film = czesci ? Object.assign({}, czesci, { wyglad:wyglad || null }) : null;
+  rojeOdswiez();
+  return true;
+}
+// Widoczność ręczna: true / false; null wraca do automatu. Poza Układem i w filmie bez `warstwaRojow` warstwa i tak jest ukryta.
 function rojePokaz(id, widoczny){
   const o = roje.byId[id]; if(!o) throw new Error('Roje: nieznany rój „'+id+'”');
   o.reczny = widoczny; rojeTakt();
