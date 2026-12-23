@@ -4406,15 +4406,24 @@ function buildEdu(){
     eduLabels = []; const _seen=new Set();
     const pushL=(pos,name,imp,color,cat,lon,lat)=>{ if(!name||_seen.has(name)) return; _seen.add(name); eduLabels.push({pos,name,imp,color,cat,lon,lat}); };
     // Miasta i wody: waga z miejsca w rankingu własnej kategorii (ludność; ranga, przy równej jezioro przed rzeką), więc
-    // największe miasta stoją na zmianę z najważniejszymi wodami, a nie za nimi. Szczyty (90) i morza (70) zostają wyżej:
-    // tylko one i państwa są na mapie powyżej 9 promieni, więc tam nic od tych wag nie zależy.
+    // największe miasta przeplatają się z najważniejszymi wodami, a nie stoją za nimi. Miejsce liczy się wśród etykiet,
+    // które zostały po odrzuceniu powtórzonych nazw (zMiejsca, po zebraniu wszystkich), a nie wśród wpisów danych.
+    // Czołówka wód (WODY_CZOLOWKA pierwszych) idzie wolniej niż miasta: jedna woda na WODY_TEMPO miejsca miast, żeby
+    // z daleka, gdzie mieści się kilka nazw, zostały i miasta, i wody (sonda paska, punkt 11: każda pigułka zdejmuje
+    // co najmniej 3 nazwy). Dalej na jedno miasto przypadają WODY_NA_MIASTO wody (decyzja właściciela 23.12.2026:
+    // z bliska więcej rzek i jezior). Szczyty (90) i morza (70) zostają wyżej: tylko one i państwa są na mapie powyżej
+    // 9 promieni, więc tam nic od tych wag nie zależy.
+    const WODY_CZOLOWKA=150, WODY_TEMPO=1.5, WODY_NA_MIASTO=3;
     const wagi=(lista, waznosc)=> new Map([...lista].sort((a,b)=> waznosc(b)-waznosc(a)).map((x,i)=>[x, 69 - i/6]));
     const wMiast=wagi(d.cities, c=>c[3]||0), wWod=wagi([...d.lakes, ...d.rivers], x=> -(x[2]||9));
+    const zMiejsca=(kategorie, miejsce)=> eduLabels.filter(L=> kategorie.includes(L.cat)).sort((a,b)=> b.imp-a.imp).forEach((L,i)=>{ L.imp = 69 - miejsce(i)/6; });
     d.mountains.forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], 90, '#ffce9a', 'Góra', c[0], c[1]));
     d.cities.forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], wMiast.get(c), '#ffe6a0', 'Miasto', c[0], c[1]));
     d.rivers.forEach(w=>{ const [n,segs]=w, s=segs.reduce((a,b)=>b.length>a.length?b:a,segs[0]); const m=s[Math.floor(s.length/2)]; pushL(lonlatToLocal(m[0],m[1],r), n, wWod.get(w), '#9fd6ff', 'Rzeka', m[0], m[1]); });
     d.lakes.forEach(w=>{ const [n,ring]=w; let sx=0,sy=0; ring.forEach(p=>{sx+=p[0];sy+=p[1];}); const lo=sx/ring.length, la=sy/ring.length; pushL(lonlatToLocal(lo,la,r), n, wWod.get(w), '#bfe6ff', 'Jezioro', lo, la); });
     (d.seas||[]).forEach(c=> pushL(lonlatToLocal(c[0],c[1],r), c[2], 70, '#86c8ff', 'Morze / ocean', c[0], c[1]));
+    zMiejsca(['Miasto'], i=> i);
+    zMiejsca(['Rzeka','Jezioro'], i=> i<WODY_CZOLOWKA ? WODY_TEMPO*i : WODY_TEMPO*WODY_CZOLOWKA+(i-WODY_CZOLOWKA)/WODY_NA_MIASTO);
     eduLabels.sort((a,b)=> b.imp - a.imp);     // wg ważności → pętla etykiet bierze tylko czołówkę (wydajność)
   }).catch(err=>{ console.warn('edu-data', err); }).finally(()=>{ _eduBuilding=false; });
 }
