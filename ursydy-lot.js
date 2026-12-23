@@ -131,8 +131,9 @@
     ])
   ];
 
-  var LEKTOR = { glos: 'Stefan', atrybucja: [
-    'Sposób mówienia uśredniony z nagrań Wolnych Lektur (wolnelektury.pl); czytają: Aleksander Bauman („Trzej muszkieterowie, tom drugi”, CC BY-SA 4.0), Jacek Rozenek („Przedwiośnie”, CC BY-SA 3.0), Jan Peszek („Cierpienia młodego Wertera”, CC BY-SA 3.0), Jasiek Staszczyk („Potop, tom drugi”, Licence Art Libre 1.3), Maciej Więckowski („Próby. Księga druga”, Licence Art Libre 1.3), Radosław Krzyżowski („Dawid Copperfield, tom pierwszy”, Licence Art Libre 1.3)'
+  var LEKTOR = { glos: 'Gawędziarka', atrybucja: [
+    'Barwa uśredniona z mówców korpusu Multilingual LibriSpeech (CC BY 4.0), nagrania LibriVox.',
+    'Sposób mówienia uśredniony z nagrań Wolnych Lektur (wolnelektury.pl); czytają: Izabela Budzinowska („Puk z Pukowej Górki”, CC BY-SA 4.0), Aneta Todorczuk („Król Maciuś na wyspie bezludnej”, Licence Art Libre 1.3), Katarzyna Faszczewska („Król Maciuś Pierwszy”, Licence Art Libre 1.3), Masza Bogucka („Eneida”, Licence Art Libre 1.3), Paulina Chruściel („Zwierzęta i ludzie w baśniach i legendach dawnej Północy”, CC BY-SA 4.0), Magdalena Gaweł („Nad Niemnem, tom trzeci”, Licence Art Libre 1.3)'
   ] };
 
   // Jedyne miejsce decyzji gustu i skali.
