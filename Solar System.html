@@ -121,7 +121,7 @@
 
   /* info card (bottom-right) */
   /* ukryta karta: visibility (nie tylko opacity) — inaczej .hud>* łapie dotyk przez niewidzialny panel */
-  #info{right:24px;bottom:24px;width:312px;max-height:min(60vh,calc(100vh - 48px));overflow-y:auto;
+  #info{right:24px;bottom:24px;width:312px;max-height:min(60vh,max(160px,calc(100vh - var(--info-zapas))));overflow-y:auto;
     background:var(--panel);backdrop-filter:blur(16px);
     border:1px solid var(--border);border-radius:16px;padding:20px;opacity:0;transform:translateY(12px);
     visibility:hidden;
@@ -139,6 +139,7 @@
   .x-btn:hover{color:var(--text);border-color:rgba(255,255,255,.28)}
   .x-btn svg{display:block}
   button:focus-visible,select:focus-visible,summary:focus-visible,.lab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  #filmyLista a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   #info .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.2em;
     text-transform:uppercase;color:var(--accent)}
   #info h2{font-size:27px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
@@ -151,9 +152,38 @@
   /* controls (top-right) */
   #panel{top:22px;right:24px;width:248px;background:var(--panel);backdrop-filter:blur(16px);
     border:1px solid var(--border);border-radius:16px;padding:16px 18px;
-    max-height:calc(100vh - 44px);overflow-y:auto}
-  /* gdy karta planety jest otwarta, panel (ten sam prawy brzeg) kończy się 12 px nad nią; --info-h ustawia ResizeObserver */
-  body:has(#info.show) #panel{max-height:calc(100vh - 58px - var(--info-h,0px))}
+    max-height:calc(var(--prawy) - 12px - var(--filmy-h,0px));overflow-y:auto}
+  /* prawy brzeg od góry: panel, 12 px, karta „Filmy”, a przy otwartej karcie planety jeszcze 14 px i #info. --prawy =
+     wysokość dla panelu z kartą filmów; --panel-h, --filmy-h i --info-h ustawia ResizeObserver, a --panel-tresc to
+     wysokość panelu bez przewijania. Gdy obie karty się nie mieszczą, pierwszeństwo ma panel: karta „Filmy” kurczy się do
+     nagłówka i dwóch pozycji (--filmy-min), resztę dostaje panel. Limit karty zależy tylko od treści panelu, nie od jego
+     bieżącej wysokości, więc limity nie gonią się w kółko. Przy panelu rozwiniętym #info zostawia nad sobą
+     --info-zapas = 160 px panelu + 12 + --filmy-min + 58 px odstępów. */
+  :root{--panel-wiersz:46px;--filmy-min:102px;--info-zapas:48px}
+  body:has(#panel:not(.zwiniety)){--info-zapas:332px}
+  body{--prawy:calc(100vh - 94px)}           /* bez karty planety prawy dolny róg zajmuje #hint (dwa wiersze) */
+  body:has(#info.show){--prawy:calc(100vh - 58px - var(--info-h,0px))}
+  #panelWiersz{width:100%;background:none;border:none;padding:0;color:inherit;font-size:13px;font-weight:500;line-height:20px;
+    font-family:inherit;text-align:left;cursor:pointer}
+  #panelWiersz:disabled{cursor:default}
+  #panelWiersz .chev{width:12px;margin-right:8px;color:var(--muted);font-size:11px;transition:transform .15s}
+  #panelWiersz[aria-expanded="true"] .chev{transform:rotate(90deg)}
+  #panelWiersz .val{margin-left:auto}
+  /* zwinięty panel = sam wiersz; !important, bo #realityStat dostaje display w stylu wpisanym przez solar.js */
+  #panel.zwiniety{padding-top:12px;padding-bottom:12px}
+  #panel.zwiniety > .ctl,#panel.zwiniety #panelWiersz{margin-bottom:0}
+  #panel.zwiniety > :not(.ctl),#panel.zwiniety #realityStat{display:none !important}
+
+  /* karta „Filmy” pod panelem; na wąskim ekranie skrypt pod HUD-em przenosi ją na początek arkusza #panel */
+  #filmyKarta{top:calc(34px + var(--panel-h,var(--panel-wiersz)));right:24px;width:248px;background:var(--panel);
+    backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:16px;padding:12px 18px;
+    max-height:min(calc(var(--prawy) - 12px - var(--panel-wiersz)),
+      max(var(--filmy-min),calc(var(--prawy) - 12px - var(--panel-tresc,var(--panel-wiersz)))));overflow-y:auto}
+  #filmyKarta h2{font-size:13px;font-weight:500;line-height:20px;margin-bottom:4px}
+  #filmyLista{list-style:none}
+  #filmyLista a{display:block;padding:5px 0;font-size:12.5px;line-height:16px;color:var(--muted);text-decoration:none;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #filmyLista a:hover{color:var(--text)}
   .ctl{margin-bottom:15px}
   .ctl:last-child{margin-bottom:0}
   .ctl .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -386,10 +416,13 @@
       padding:18px 18px calc(20px + env(safe-area-inset-bottom));z-index:30;
       transform:translateY(110%);transition:transform .34s cubic-bezier(.2,.7,.2,1)}
     #panel.open{transform:translateY(0)}
-    body:has(#info.show) #panel{max-height:80vh;max-height:80dvh}
     #panel::before{content:"";display:block;width:42px;height:4px;border-radius:4px;
       background:rgba(255,255,255,.22);margin:-2px auto 16px}
+    #panelWiersz .chev{display:none}
+    #filmyKarta{position:static;width:auto;max-height:none;padding:0 0 12px;margin-bottom:14px;background:none;
+      backdrop-filter:none;border:none;border-bottom:1px solid var(--border);border-radius:0}
     /* cele dotyku ≥ 40 px */
+    #filmyLista a{padding:12px 0}
     .toggle{padding:10px 0}
     details.sec>summary{padding:14px 2px}
     .grp-h{padding:10px 2px}
@@ -462,7 +495,9 @@
   }
 
   /* ===== Tryb filmowy ?film (solar.js „Tryb filmowy”, kino.js) ===== */
-  body.kino-on > *:not(#app):not(#kino){opacity:0 !important;pointer-events:none !important;transition:opacity .6s}
+  /* visibility, bo samo pointer-events:none na .hud nie wystarcza: dzieci mają auto (.hud>*) i łapały klik w filmie */
+  body.kino-on > *:not(#app):not(#kino){opacity:0 !important;pointer-events:none !important;visibility:hidden !important;
+    transition:opacity .6s,visibility 0s .6s}
   :root{--kbar:max(0px,(100vh - 100vw/2.39)/2)}
   /* telefon w pionie: 2.39:1 zostawiłby na film ~1/5 ekranu — pasy wąskie, kadr na cały ekran */
   @media (orientation: portrait){ :root{--kbar:7vh} }
@@ -655,9 +690,9 @@
   </div>
 </div>
 
-<div id="panel" class="hud">
+<div id="panel" class="hud zwiniety">
   <div class="ctl">
-    <div class="row"><label>Czas rzeczywisty</label><span class="val">live · 1:1</span></div>
+    <button type="button" class="row" id="panelWiersz" aria-expanded="false"><span class="chev">▸</span><span>Czas rzeczywisty</span><span class="val">live · 1:1</span></button>
     <div id="realityStat" style="margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--muted);line-height:1.6;display:none"></div>
   </div>
 
@@ -712,6 +747,12 @@
     <div class="sec-body"><button class="pbtn" id="flightBtn">🚀 Rozpocznij lot</button></div>
   </details>
 </div>
+
+<!-- lista z filmy/rejestr.js (filmy sceny) i zjawiska/rejestr.js — filmów tu NIE dopisuj -->
+<nav id="filmyKarta" class="hud" aria-labelledby="filmyTytul">
+  <h2 id="filmyTytul">Filmy</h2>
+  <ul id="filmyLista"></ul>
+</nav>
 
 <div id="info" class="hud" role="region" aria-labelledby="iName">
   <button class="x-btn" id="infoClose" aria-label="Zamknij kartę"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -818,9 +859,38 @@
   // ✕ na karcie planety chowa samą kartę; kamera zostaje przy ciele.
   // Ponowne dotknięcie planety w pasku pokazuje kartę znowu (solar.js dodaje .show przy każdym focusie).
   var info=document.getElementById('info');
-  if(window.ResizeObserver) new ResizeObserver(function(){
-    document.documentElement.style.setProperty('--info-h', info.offsetHeight+'px');
-  }).observe(info);
+  var filmy=document.getElementById('filmyKarta');
+  if(window.ResizeObserver) [[info,'--info-h'],[panel,'--panel-h'],[filmy,'--filmy-h']].forEach(function(k){
+    new ResizeObserver(function(){
+      document.documentElement.style.setProperty(k[1], k[0].offsetHeight+'px');
+    }).observe(k[0]);
+  });
+  // +1 px: scrollHeight zaokrągla w dół, a panel niższy od swojej treści o ułamek dostałby pasek przewijania.
+  // Obserwowane są dzieci, bo przy panelu na limicie rozwinięcie sekcji nie zmienia wysokości samego panelu.
+  if(window.ResizeObserver){
+    var tresc=new ResizeObserver(function(){
+      document.documentElement.style.setProperty('--panel-tresc', (panel.scrollHeight+panel.offsetHeight-panel.clientHeight+1)+'px');
+    });
+    [panel].concat(Array.from(panel.children)).forEach(function(e){ tresc.observe(e); });
+  }
+  // karta „Filmy”: na wąskim ekranie pierwsza rzecz w arkuszu, na szerokim osobna karta pod panelem
+  window.WaskiEkran=narrow;                 // to samo zapytanie o ekran czyta solar.js (zwijanie panelu)
+  function ustawFilmy(){
+    if(narrow.matches) panel.insertBefore(filmy,panel.firstElementChild);
+    else panel.after(filmy);
+  }
+  ustawFilmy(); narrow.addEventListener('change',ustawFilmy);
+  filmy.addEventListener('click',function(e){
+    var a=e.target.closest('a');
+    if(!a||e.ctrlKey||e.metaKey||e.shiftKey) return;
+    set(false);
+    // film sceny przeładowuje stronę, więc w locie orbitalnym obowiązuje ta sama blokada co przy zakładkach
+    if(a.getAttribute('href').charAt(0)==='?'&&window.Zakladki.zablokowaneLotem()){ e.preventDefault(); return; }
+    // wejście zablokowane w locie zostawia hash w adresie: drugi klik nie dałby hashchange, więc wołamy rejestr wprost
+    if(a.getAttribute('href')===location.hash){ e.preventDefault(); window.Zakladki.zAdresu(location.hash); }
+  });
+  // Enter na odnośniku w locie orbitalnym ma otworzyć film, a nie odpalić silnik (globalny Enter w solar.js)
+  filmy.addEventListener('keydown',function(e){ if(e.key==='Enter') e.stopPropagation(); });
   document.getElementById('infoClose').addEventListener('click',function(e){
     e.stopPropagation();
     info.classList.remove('show');
@@ -878,6 +948,7 @@
 <script src="zjawiska/sceny-roju.js"></script>
 <script src="zjawiska/dzwiek.js"></script>
 <script src="zjawiska/rejestr.js"></script>
+<script src="filmy/rejestr.js"></script>
 <script src="zjawiska/widok.js"></script>
 </body>
 </html>

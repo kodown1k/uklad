@@ -4916,6 +4916,21 @@ document.querySelectorAll('#panel summary .toggle').forEach(t=>{
 document.querySelectorAll('#panel details.sec').forEach(d=> d.addEventListener('toggle', persistOpen));
 loadOpen();
 
+// panel zwinięty do wiersza „Czas rzeczywisty” (brak zapisu = zwinięty); na wąskim ekranie to arkusz, zawsze pełny
+(function zwijaniePanelu(){
+  const LS_PANEL = 'solar.panel.zwiniety', panel = document.getElementById('panel'), wiersz = document.getElementById('panelWiersz');
+  let zwiniety = lsGet(LS_PANEL) !== '0';
+  function pokaz(){
+    const z = zwiniety && !WaskiEkran.matches;
+    panel.classList.toggle('zwiniety', z);
+    wiersz.setAttribute('aria-expanded', String(!z));
+    wiersz.disabled = WaskiEkran.matches;
+  }
+  wiersz.addEventListener('click', ()=>{ zwiniety = !zwiniety; lsSet(LS_PANEL, zwiniety ? '1' : '0'); pokaz(); });
+  WaskiEkran.addEventListener('change', pokaz);
+  pokaz();
+})();
+
 // odtwórz zapisane warianty tekstur (skiny) z poprzedniej sesji
 Object.keys(SKINS).forEach(id=>{ const i = currentSkinIdx(id); if(i>0) applySkin(id, i); });
 

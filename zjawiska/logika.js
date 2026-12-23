@@ -105,6 +105,8 @@
     if (!id) return '#zjawiska';
     return '#zjawisko=' + id + '&krok=' + _krok(krok);
   }
+  // Link do filmu zjawiska (karta „Odtwórz”): '#zjawisko=id&film'.
+  function budujHashFilmu(id) { return '#zjawisko=' + id + '&film'; }
 
   /* ---------- kroki ---------- */
   function ograniczKrok(n, liczba) {
@@ -1027,7 +1029,7 @@
   }
 
   var api = {
-    parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash, zrodloLektora: zrodloLektora, adresyNagran: adresyNagran, wersyLektora: wersyLektora, nieaktualneNagrania: nieaktualneNagrania,
+    parsujHash: parsujHash, parsujZapytanie: parsujZapytanie, budujHash: budujHash, budujHashFilmu: budujHashFilmu, zrodloLektora: zrodloLektora, adresyNagran: adresyNagran, wersyLektora: wersyLektora, nieaktualneNagrania: nieaktualneNagrania,
     ograniczKrok: ograniczKrok, przejscie: przejscie, akcjaKlawisza: akcjaKlawisza,
     uzupelnijKroki: uzupelnijKroki, TYPY_PRZEJSC: TYPY_PRZEJSC, PRZEJSCIA_CIAGLE: CIAGLE, przejscieKroku: przejscieKroku, wersyFilmu: wersyFilmu, idWersu: idWersu, wersyDoNagran: wersyDoNagran, znakiBezWymowy: znakiBezWymowy,
     rozpiszWersy: rozpiszWersy, chwileZdarzen: chwileZdarzen, ujeciaKroku: ujeciaKroku, czescNapisu: czescNapisu, DZWIEK: DZWIEK, wysokoscRozdzialu: wysokoscRozdzialu, tonWindy: tonWindy,

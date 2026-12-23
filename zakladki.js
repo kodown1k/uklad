@@ -48,16 +48,19 @@
         }
         _odswiez();
       },
+      // Lot orbitalny blokuje wyjście z Układu (zakładka, film z karty „Filmy”): true = pokazano komunikat, nie wychodź.
+      zablokowaneLotem: function () {
+        if (!_lot()) return false;
+        info('Najpierw zakończ lot orbitalny (Esc) — potem otwórz zakładkę.');
+        return true;
+      },
       // Zwraca false, gdy wejście zablokowane (lot orbitalny) albo zakładka nieznana; inaczej wynik `otworz(stan)`
       // (np. obietnica wejścia) albo true, gdy `otworz` nic nie zwraca. Kontrakt jest synchroniczny.
       przelacz: function (id, stan) {
         var cel = id === 'uklad' ? null : id;
         var n = cel === null ? null : _nakladka(cel);
         if (cel !== null && !n) return false;
-        if (cel !== null && biez === null && _lot()) {
-          info('Najpierw zakończ lot orbitalny (Esc) — potem otwórz zakładkę.');
-          return false;
-        }
+        if (cel !== null && biez === null && rejestr.zablokowaneLotem()) return false;
         if (cel !== biez) {
           var stara = biez === null ? null : _nakladka(biez);
           biez = cel;                   // najpierw stan, potem zamknięcie: zamknij() może zajrzeć w aktywna()
