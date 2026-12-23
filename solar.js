@@ -5788,12 +5788,12 @@ addEventListener('keydown', e=>{ if(e.key==='Escape'){
   if(flight.active) exitFlight(); goSystem(); } });
 
 /* ============================================================
-   Roje meteorów (za ?roje)
+   Roje meteorów
    Dla każdego wpisu ZjawiskaRoje.ROJE: orbita i znacznik ciała macierzystego, struga pyłu w miejscu, gdzie mija ją
    Ziemia, i promień z Ziemi ku radiantowi. Warstwa ma własny takt (setInterval, jak sondy), niczego nie dopisuje do
    `animate` i nie przestawia żadnego ciała Układu: czyta zegar sceny (probeClockMs) i pozycję Ziemi ze sceny.
    Widoczność: sezon albo przełącznik „Roje meteorów” (solar.roje.on); wybór: rojePick (wołane z pickAt), karta: rojeKarta.
-   Bez ?roje i bez haka smoke nie powstaje żaden obiekt ani takt.
+   Obiekty powstają przy każdym starcie strony; poza sezonem są ukryte, a takt kończy się na porównaniu aktywności z zerem.
    ============================================================ */
 // Wybór widza wbrew sezonowi: '1' = widoczna mimo braku sezonu, '0' = ukryta mimo sezonu, brak wpisu = według sezonu.
 // Zapisany wybór nie znika sam, gdy sezon się zmieni.
@@ -5990,7 +5990,6 @@ function rojePokaz(id, widoczny){
 function rojeStart(){
   if(roje.wl) return;
   roje.wl = true;
-  document.getElementById('tRoje').hidden = !new URLSearchParams(location.search).has('roje');   // sam hak smoke nie odsłania przełącznika
   ZjawiskaRoje.ROJE.forEach(rojeZbuduj);
   rojeTakt();
   roje.timer = setInterval(rojeOdswiez, ROJE_TAKT_MS);
@@ -6062,7 +6061,7 @@ function rojeKarta(roj){
 {
   const q = new URLSearchParams(location.search), id = q.has('smoke') ? q.get('roj') : null;
   // awaria warstwy nie może zatrzymać reszty skryptu (niżej stoją filmy)
-  if(q.has('roje') || id) try { rojeStart(); } catch(e){
+  try { rojeStart(); } catch(e){
     console.error('Roje: warstwa nie wstała', e);
     Object.values(roje.byId).forEach(o=>scene.remove(o.grp)); roje.byId = {}; clearInterval(roje.timer); rojeOdswiez();
   }
