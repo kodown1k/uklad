@@ -20,8 +20,7 @@
       id: 'ursydy',
       tytul: 'Ursydy: pył komety, która tędy nie przechodzi',
       opis: 'Co roku tuż przed Wigilią Ziemia wpada w pył komety, której droga wcale nie krzyżuje się z naszą.',
-      skrypt: 'zjawiska/ursydy.js',
-      ukryte: true            // do odsłonięcia: działa po id (#zjawisko=ursydy), bez karty na listach
+      skrypt: 'zjawiska/ursydy.js'
     }
   ];
   if (typeof module !== 'undefined' && module.exports) module.exports = REJESTR;

@@ -1,5 +1,5 @@
 'use strict';
-/* Zjawisko „Ursydy: pył komety, która tędy nie przechodzi” (ukryte do odsłonięcia: wpis rejestru `ukryte: true`).
+/* Zjawisko „Ursydy: pył komety, która tędy nie przechodzi” (na listach od 23.12.2026).
    Narracja WYŁĄCZNIE ze zdań artykułu Bajarza (docs/superpowers/zrodla/ursydy-artykul.md, 20 grudnia 2026), cięta,
    nic dopisanego: krok o kluczu `k` bierze zdania z sekcji `{#k}` (pilnuje test wierności). Liczby w kadrze (zegar,
    mnożnik czekania, „N smug z M godzin”, smugi na godzinę) liczy kod z `ZjawiskaRoje`, nie autor podpisu.
