@@ -6161,7 +6161,8 @@ function rojeKarta(roj){
    (controls wyłączone, min/maxDistance zdjęte → controls.update() nie zmienia pozy).
    ============================================================ */
 Object.assign(kino, { t0:0, raf:0, crossMs:0, downMs:0, ld:null, mk:null, pr:1, saved:null, cues:null,
-  lastClock:NaN, lastHour:-1, audio:null, ready:false });
+  lastClock:NaN, lastHour:-1, audio:null, ready:false,
+  konczy:false, konczyOd:0, konczyZ:0, pominiety:false, czernRaf:0, ujecie:null, padle:{}, naEkranie:false });   // wspólna pętla i czerń
 const KINO_PROBE = 'voyager1';
 // Akcja NASA „Shine Bright for Voyager's Light-Day" (17.11.2026 po zmroku) — zaproszenie na karcie końcowej
 // znika po 19.11, żeby film nie wołał do akcji, która się skończyła. Źródło: science.nasa.gov/…/shine-bright-for-voyagers-light-day/
@@ -6264,8 +6265,18 @@ function kinoBuildDom(){
   document.body.appendChild(el);
   document.getElementById('kSkip').onclick = ()=>kinoEnd(true);
   document.getElementById('kAgain').onclick = ()=>kinoStart();
-  document.getElementById('kStay').onclick = ()=>{ document.getElementById('kino').classList.remove('end');
-    document.body.classList.remove('kino-on'); kinoFilm().zostan(); };
+  document.getElementById('kStay').onclick = ()=>{
+    const F = kinoFilm(), el = document.getElementById('kino');
+    el.classList.remove('end');
+    if(F.koniec === 'czern'){                  // czerń zostaje (gasi ją kinoZdejmijCzern z haka), szkielet oddaje scenę
+      el.querySelector('.k-ctl').style.visibility = 'hidden';
+      renderer.domElement.style.pointerEvents = '';
+      camera.up.set(0,1,0); camera.fov = kino.saved.fov; camera.updateProjectionMatrix();
+      controls.minDistance = 2; controls.maxDistance = 60000; controls.enabled = true;
+    } else { document.body.classList.remove('kino-on'); kino.naEkranie = false; }
+    try{ F.zostan(); }catch(e){ console.error('kino zostan', e); }
+    if(F.koniec === 'czern') kinoZdejmijCzern();   // także gdy hak rzuci albo o tym zapomni
+  };
   document.getElementById('kSound').onclick = ()=>kinoAudioToggle();
   document.getElementById('kPause').onclick = ()=>kinoPauseToggle();
   // pełny ekran: tylko gdzie przeglądarka go daje (iPhone Safari nie — tam przycisk się nie pokazuje)
@@ -6351,7 +6362,144 @@ function kinoLoop(now){
 
 function kinoStart(){                                                      // rozdzielnia: start bieżącego filmu
   if(!kino.ready) return;
-  kinoFilm().start();
+  const F = kinoFilm();
+  if(F.wlasnaPetla) F.start(); else kinoWspolnyStart(F);
+}
+
+/* ---------- wspólna pętla filmów bez `wlasnaPetla` ----------
+   start() hook włącza stan filmu przy każdym odtworzeniu, sprzataj() cofa dokładnie to; sterowanie, płótno i kamerę
+   bierze i oddaje szkielet. */
+function kinoWspolnyStart(F){
+  cancelAnimationFrame(kino.raf); cancelAnimationFrame(kino.czernRaf); kino.czernRaf = 0;
+  kino.konczy = false; kino.padle = {}; kino.ujecie = null; kino.naEkranie = true;
+  if(!kino.saved) kino.saved = { min:controls.minDistance, max:controls.maxDistance, fov:camera.fov };
+  focused = null; focusedMoon = null; focusedShip = false; tween = null; if(tour) stopTour();
+  elInfo.classList.remove('show'); elBack.classList.remove('show');
+  controls.enabled = false; controls.minDistance = 0; controls.maxDistance = Infinity;
+  renderer.domElement.style.pointerEvents = 'none';
+  try{ F.start(); kino.cues = F.napisy(); }                              // start() przed napisy() i pierwszą klatką
+  catch(e){ console.error('kino start', e); kinoPorzuc(F); return; }
+  document.querySelectorAll('#kino .k-slot').forEach(s=>{ s._cue = null; s.classList.remove('show'); });
+  const el = document.getElementById('kino');
+  el.classList.remove('end', 'loading'); el.querySelector('.k-ctl').style.visibility = '';
+  el.dataset.film = kino.film; delete el.dataset.ujecie;
+  document.body.classList.add('kino-on', 'kino-run');
+  kino.active = true; kino.lastClock = NaN;
+  rojeOdswiez();
+  pasekOdswiez();
+  kinoPauseSet(false); kino.t0 = performance.now();
+  kinoWake();
+  if(kino.audio && kino.audio.on) kinoAudioStart();
+  kino.raf = requestAnimationFrame(kinoPetla);                           // przed klatką zerową: koniec czasu i Esc działają
+  kinoKlatka(F, 0);                                                      // film wstrzymany od startu ma już pozę i czerń
+  kinoHakKlatki(F);
+  kinoWTle();
+}
+
+// start() rzucił: cofnij, co zdążył, i oddaj zwykłą scenę
+function kinoPorzuc(F){
+  try{ F.sprzataj(); }catch(e){ console.error('kino sprzataj', e); }
+  kino.earthMs = 0; kino.naEkranie = false;
+  placeBodiesAt(reality.clockMs); updateProbes();
+  camera.up.set(0,1,0); camera.fov = kino.saved.fov; camera.updateProjectionMatrix();
+  controls.minDistance = 2; controls.maxDistance = 60000; controls.enabled = true;
+  renderer.domElement.style.pointerEvents = '';
+  document.getElementById('kino').classList.remove('end', 'loading');
+  document.body.classList.remove('kino-on', 'kino-run');
+  pasekOdswiez();
+}
+
+// hak klatki, który rzuca, nie zatrzymuje reszty klatki; jeden wpis na serię, nie na klatkę
+function kinoHak(F, nazwa, t){
+  try{ const w = F[nazwa](t); kino.padle[nazwa] = false; return w; }
+  catch(e){
+    if(!kino.padle[nazwa]) console.error('kino ' + nazwa, e);
+    kino.padle[nazwa] = true;
+  }
+}
+
+function kinoKamera(p){                                                    // przechył jak w kinoLoop
+  camera.position.set(p.pos[0], p.pos[1], p.pos[2]);
+  controls.target.set(p.target[0], p.target[1], p.target[2]);
+  const dir = Kino._v.norm(Kino._v.sub(p.target, p.pos)), up = Kino.rotate([0,1,0], dir, p.roll);
+  camera.up.copy(_kUp.set(up[0], up[1], up[2]));
+  if(Math.abs(camera.fov - p.fov) > 1e-3){ camera.fov = p.fov; camera.updateProjectionMatrix(); }
+  camera.lookAt(controls.target);
+}
+
+function kinoKlatka(F, t){
+  const T = F.calosc();
+  const ms = kinoHak(F, 'zegar', t);
+  if(ms !== undefined && ms !== kino.lastClock){
+    kino.clockMs = kino.earthMs = kino.lastClock = ms;
+    placeBodiesAt(ms); updateProbes();                                   // updateProbes bez warstwy sond nic nie robi
+    if(F.warstwaRojow) rojeOdswiez();
+  }
+  const p = kinoHak(F, 'poza', t);
+  if(p) kinoKamera(p);
+  kinoHak(F, 'klatka', t);
+  const dEl = document.getElementById('kDate'), data = F.data ? kinoHak(F, 'data', t) : null;
+  dEl.textContent = data || ''; dEl.classList.toggle('show', !!data);
+  document.getElementById('kProg').style.width = (100*t/T).toFixed(2) + '%';
+  document.getElementById('kFade').style.opacity = Math.max(1 - t/1.6, Math.max(0, (t - (T - 1.2))/1.2)).toFixed(3);
+  const ujecie = kinoHak(F, 'ujecie', t);
+  if(ujecie !== kino.ujecie){ kino.ujecie = ujecie; document.getElementById('kino').dataset.ujecie = ujecie; }
+  kinoSlots(t);
+  if(F.dzwiek && kino.audio && kino.audio.live) kinoHak(F, 'dzwiek', t);
+}
+
+function kinoPetla(now){
+  if(!kino.active) return;
+  kino.raf = requestAnimationFrame(kinoPetla);
+  if(kino.konczy){                                                       // poza stoi, obraz schodzi do czerni (≤ 0,6 s)
+    const a = Math.min(1, kino.konczyZ + Math.max(0, now - kino.konczyOd)/600);
+    document.getElementById('kFade').style.opacity = a.toFixed(3);
+    if(a >= 1) kinoDomknij(kino.pominiety);
+    return;
+  }
+  if(kino.paused) return;
+  const F = kinoFilm(), t = Math.max(0, (now - kino.t0)/1000);
+  if(t >= F.calosc()){ kinoEnd(false); return; }
+  kinoKlatka(F, t);
+}
+
+// ?smoke&<zapytanie>&t=S: klatka w chwili S, pauza i marker gotowości
+function kinoHakKlatki(F){
+  const m = /[?&]t=([^&]*)/.exec(location.search);
+  if(!/[?&]smoke\b/.test(location.search) || !m) return;
+  const S = m[1] === '' ? NaN : Number(m[1]);
+  if(!(S >= 0 && S < F.calosc())){ console.error('film: chwila ' + m[1] + ' poza filmem'); return; }
+  kino.t0 = performance.now() - S*1000;
+  kinoKlatka(F, S);
+  kinoPauseSet(true);
+  console.log('FILM_READY ' + kino.film + ' ' + F.ujecie(S) + ' ' + S);
+}
+
+// pauzaWTle: karta w tle albo otwarta zakładka wstrzymują film (wznawia tylko widz). Dopóki zakładka jest aktywna,
+// film nie zasłania jej niczym: ani w trakcie, ani przy czerni i karcie końcowej.
+function kinoWTle(){
+  const F = kinoFilm();
+  if(!F || !F.pauzaWTle || !kino.naEkranie) return;
+  const zak = window.Zakladki.aktywna();
+  document.body.classList.toggle('kino-on', !zak);
+  if(kino.active && !kino.konczy && (document.hidden || zak)) kinoPauseSet(true);
+}
+
+// „Zostań w scenie” po końcu na czerni: czeka na koniec dolotu, potem 0,8 s gaszenia
+function kinoZdejmijCzern(){
+  if(kino.czernRaf || !kino.naEkranie) return;                           // już gasi albo zgasło
+  const fade = document.getElementById('kFade'); let od = null;
+  const krok = now => {
+    if(od === null && !tween) od = now;
+    const a = od === null ? 1 : Math.max(0, 1 - Math.max(0, now - od)/800);
+    fade.style.opacity = a.toFixed(3);
+    if(a > 0){ kino.czernRaf = requestAnimationFrame(krok); return; }
+    kino.czernRaf = 0; kino.naEkranie = false;
+    document.body.classList.remove('kino-on');
+    document.querySelector('#kino .k-ctl').style.visibility = '';
+    pasekOdswiez();
+  };
+  kino.czernRaf = requestAnimationFrame(krok);
 }
 
 function voyagerStart(){
@@ -6390,18 +6538,32 @@ function kinoKartaWstaw(){
     .map(w=>`\n      <div class="${w.klasa}">${w.html}</div>`).join('') + '\n      ');
 }
 
-function kinoEnd(skipped){
-  if(!kino.active) return;
-  kinoPauseSet(false);
-  kino.active = false; cancelAnimationFrame(kino.raf); kinoWake();
-  placeBodiesAt(reality.clockMs); updateProbes();                       // z powrotem na „teraz" 1:1
-  try{ kinoFilm().sprzataj(); }catch(e){ console.error('kino sprzataj', e); }   // wyjątek haka nie może zatrzymać oddania sceny
-  camera.up.set(0,1,0); camera.fov = kino.saved.fov; camera.updateProjectionMatrix(); camera.lookAt(controls.target);
-  controls.minDistance = 2; controls.maxDistance = 60000; controls.enabled = true;   // jak focusProbe: można krążyć przy sondzie
-  renderer.domElement.style.pointerEvents = '';
-  document.getElementById('kFlash').style.opacity = 0; document.getElementById('kFade').style.opacity = 0;
+function kinoNapisyPrecz(){
   document.getElementById('kDate').classList.remove('show');
   document.querySelectorAll('#kino .k-slot').forEach(s=>s.classList.remove('show'));
+}
+function kinoEnd(skipped){
+  if(!kino.active || kino.konczy) return;
+  kinoPauseSet(false);
+  if(kinoFilm().koniec !== 'czern'){ kinoDomknij(skipped); return; }
+  // najpierw czerń (kinoPetla), sprzątanie dopiero pod nią
+  kino.konczy = true; kino.pominiety = skipped;
+  kino.konczyOd = performance.now(); kino.konczyZ = +document.getElementById('kFade').style.opacity || 0;
+  kinoNapisyPrecz();
+}
+function kinoDomknij(skipped){
+  const F = kinoFilm(), czern = F.koniec === 'czern';
+  kino.active = false; kino.konczy = false; cancelAnimationFrame(kino.raf); kinoWake();
+  if(!F.wlasnaPetla) kino.earthMs = 0;
+  placeBodiesAt(reality.clockMs); updateProbes();                       // z powrotem na „teraz" 1:1
+  try{ F.sprzataj(); }catch(e){ console.error('kino sprzataj', e); }   // wyjątek haka nie może zatrzymać oddania sceny
+  if(!czern){                                                           // przy czerni kamerę i sterowanie oddaje „Zostań w scenie”
+    camera.up.set(0,1,0); camera.fov = kino.saved.fov; camera.updateProjectionMatrix(); camera.lookAt(controls.target);
+    controls.minDistance = 2; controls.maxDistance = 60000; controls.enabled = true;   // jak focusProbe: można krążyć przy sondzie
+    renderer.domElement.style.pointerEvents = '';
+  }
+  document.getElementById('kFlash').style.opacity = 0; document.getElementById('kFade').style.opacity = czern ? 1 : 0;
+  kinoNapisyPrecz();
   document.body.classList.remove('kino-run');
   kinoKartaWstaw();
   document.getElementById('kino').classList.add('end');
@@ -6418,7 +6580,7 @@ function kinoPauseSet(on){
   const A = kino.audio; if(A && A.ctx && A.live){ if(on) A.ctx.suspend(); else A.ctx.resume(); }
   kinoWake();                                                            // pauza: przyciski widoczne; wznowienie: 3 s od nowa
 }
-function kinoPauseToggle(){ if(kino.active) kinoPauseSet(!kino.paused); }
+function kinoPauseToggle(){ if(kino.active && !kino.konczy) kinoPauseSet(!kino.paused); }
 
 /* ---------- pełny ekran (przycisk w filmie; gest użytkownika wymagany przez przeglądarki) ---------- */
 function kinoFsElement(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
@@ -6496,14 +6658,26 @@ const kinoWpis = FilmyRejestr.zAdresu(location.search);   // który film sceny s
    Voyager i Mrugnięcie to przejściówki z własną pętlą: ich `buduj` przestawia scenę (skórka, etykiety, chmury). */
 const FILMY_SCENY = {};
 function kinoFilm(){ return FILMY_SCENY[kino.film]; }
+// Film z pauzaWTle: przy otwartej zakładce Esc i spacja należą do niej. Rejestracja przy wczytaniu solar.js, więc przed
+// nasłuchami zakładek — Esc, który zamknie zakładkę, widzi ją tu jeszcze otwartą.
+addEventListener('keydown', e=>{
+  if(!kino.active || !kinoFilm().pauzaWTle || window.Zakladki.aktywna()) return;
+  if(e.key === 'Escape'){ kinoEnd(true); e.stopImmediatePropagation(); }
+  else if(e.key === ' ' && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+document.addEventListener('visibilitychange', kinoWTle);
+window.Zakladki.naZmiane(kinoWTle);
 function kinoUruchom(wpis){
   const F = FILMY_SCENY[wpis.id], braki = FilmyRejestr.sprawdzHaki(wpis.id, F);
   if(braki.length) throw new Error(braki.join('; '));
   kino.film = wpis.id; kino.karta = F.karta;
   kinoBuildDom(); document.body.classList.add('kino-on', 'kino-run'); document.getElementById('kino').classList.add('loading');
-  // Kino w capture: Esc pomija film (bez goSystem z globalnego handlera)
-  addEventListener('keydown', e=>{ if(e.key==='Escape' && kino.active){ kinoEnd(true); e.stopImmediatePropagation(); } }, true);
-  addEventListener('keydown', e=>{ if(e.key===' ' && kino.active && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  kino.naEkranie = true; kinoWTle();                                     // zakładka otwarta już przy wczytywaniu
+  // Kino w capture: Esc pomija film (bez goSystem z globalnego handlera); film z pauzaWTle ma nasłuch wyżej
+  if(!F.pauzaWTle){
+    addEventListener('keydown', e=>{ if(e.key==='Escape' && kino.active){ kinoEnd(true); e.stopImmediatePropagation(); } }, true);
+    addEventListener('keydown', e=>{ if(e.key===' ' && kino.active && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  }
   if(F.wczytaj) F.wczytaj();
   const czekaj = ()=>{
     if(!F.gotowy()){ setTimeout(czekaj, 120); return; }
