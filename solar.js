@@ -1498,7 +1498,7 @@ const LIGHT_DAY_WINDOW_MS = 365.25*86400000;   // membrana dnia świetlnego: ±1
 const LD_FAR_GAP = 100;                        // j. sceny: sonda dalej przed błoną → inny kadr focusu (focusProbe)
 const PROBE_TICK_MS = 250;                     // repozycja sond/membrany/karty — poza animate (gałąź pasywna nietknięta)
 // zegar sceny: w filmie (?film) przyspieszony, w locie warpowany, poza nimi realny 1:1
-const kino = { active:false, clockMs:0, earthMs:0, film:'voyager' };   // stan trybu filmowego (pełny w sekcji „Tryb filmowy” na końcu pliku)
+const kino = { active:false, clockMs:0, earthMs:0, film:null, daneLektora:null };   // stan trybu filmowego (pełny w sekcji „Tryb filmowy” na końcu pliku)
 function probeClockMs(){ return (kino.active && kino.clockMs) || (flight.active && flight.clockMs) || reality.clockMs || Date.now(); }
 function probeEphem(p){ return (!p.atBody && PROBE_EPHEM && PROBE_EPHEM.probes[p.id]) || null; }
 function _fmtAU(d){ return d.toFixed(3).replace('.', ',') + ' AU'; }
@@ -6242,6 +6242,12 @@ function kinoCues(){
   return c;
 }
 
+// wiersz karty końcowej o akcji V-G-R (oba filmy), do KINO_VGR_UNTIL
+function kinoWierszVgr(){
+  return Date.now() < KINO_VGR_UNTIL ? [{ klasa:'k-sub k-vgr', html:`17 listopada po zachodzie słońca NASA zaprasza: wymrugaj w niebo znak Voyagera <span class="k-morse">V-G-R</span> alfabetem Morse'a
+        (<span class="k-morse">···– ––· ·–·</span>) — latarką albo migaczem w telefonie: <a href="https://go.nasa.gov/vgr" target="_blank" rel="noopener">go.nasa.gov/vgr</a>` }] : [];
+}
+
 function kinoBuildDom(){
   if(document.getElementById('kino')) return;
   const el = document.createElement('div'); el.id = 'kino';
@@ -6250,11 +6256,7 @@ function kinoBuildDom(){
     <div class="k-slot k-title" data-slot="title"></div><div class="k-slot k-chapter" data-slot="chapter"></div>
     <div class="k-slot k-line" data-slot="line"></div><div class="k-slot k-counter" data-slot="counter"></div>
     <div class="k-ctl"><button id="kFull" type="button" hidden>⛶ Pełny ekran</button><button id="kPause" type="button">⏸ Pauza</button><button id="kSound" type="button">🔈 Dźwięk</button><button id="kSkip" type="button">Pomiń ⏭</button></div>
-    <div class="k-end" id="kEnd"><div class="k-eye">Koniec</div><div class="k-h1">Voyager 1</div>
-      <div class="k-sub">Dane: NASA/JPL Horizons · film i scena na żywo: <a href="https://voyager.kodownik.co/">voyager.kodownik.co</a></div>
-      ${Date.now() < KINO_VGR_UNTIL ? `<div class="k-sub k-vgr">17 listopada po zachodzie słońca NASA zaprasza: wymrugaj w niebo znak Voyagera <span class="k-morse">V-G-R</span> alfabetem Morse'a
-        (<span class="k-morse">···– ––· ·–·</span>) — latarką albo migaczem w telefonie: <a href="https://go.nasa.gov/vgr" target="_blank" rel="noopener">go.nasa.gov/vgr</a></div>` : ''}
-      <div class="k-sub k-next">Film 2: <a href="https://voyager.kodownik.co/?mrugniecie">Mrugnięcie — V-G-R z Ziemi do Voyagera 1</a></div>
+    <div class="k-end" id="kEnd"><div class="k-eye">Koniec</div><div class="k-h1"></div>
       <div class="k-sub k-ip">Strona zapisuje adres IP wejścia na 90 dni do statystyk odwiedzin.</div>
       <div class="k-btns"><button id="kAgain" type="button">↻ Jeszcze raz</button><button id="kStay" type="button">Zostań w scenie</button></div></div>
     <div class="k-load" id="kLoad">wczytywanie sceny…</div>
@@ -6263,7 +6265,7 @@ function kinoBuildDom(){
   document.getElementById('kSkip').onclick = ()=>kinoEnd(true);
   document.getElementById('kAgain').onclick = ()=>kinoStart();
   document.getElementById('kStay').onclick = ()=>{ document.getElementById('kino').classList.remove('end');
-    document.body.classList.remove('kino-on'); kinoMembraneLabels(true); };
+    document.body.classList.remove('kino-on'); kinoFilm().zostan(); };
   document.getElementById('kSound').onclick = ()=>kinoAudioToggle();
   document.getElementById('kPause').onclick = ()=>kinoPauseToggle();
   // pełny ekran: tylko gdzie przeglądarka go daje (iPhone Safari nie — tam przycisk się nie pokazuje)
@@ -6347,9 +6349,12 @@ function kinoLoop(now){
   kinoAudioTick(t, tc);
 }
 
-function kinoStart(){
-  if(kino.film === 'vgr') return vgrStart();
+function kinoStart(){                                                      // rozdzielnia: start bieżącego filmu
   if(!kino.ready) return;
+  kinoFilm().start();
+}
+
+function voyagerStart(){
   const P = PROBES.find(p=>p.id===KINO_PROBE), e = probeEphem(P);
   kino.crossMs = Date.parse(e.lightDay.geometric); kino.downMs = Date.parse(e.lightDay.downlink);
   kino.mk = probes.byId[KINO_PROBE].mk;
@@ -6376,14 +6381,21 @@ function kinoStart(){
   cancelAnimationFrame(kino.raf); kino.raf = requestAnimationFrame(kinoLoop);
 }
 
+// Karta końcowa: tytuł i wiersze z `karta` filmu, między nagłówkiem a zdaniem o IP (przy każdym końcu od nowa)
+function kinoKartaWstaw(){
+  const end = document.getElementById('kEnd'), h1 = end.querySelector('.k-h1'), ip = end.querySelector('.k-ip');
+  h1.textContent = kino.karta.tytul;
+  while(h1.nextSibling !== ip) h1.nextSibling.remove();
+  ip.insertAdjacentHTML('beforebegin', kino.karta.wiersze.filter(w=>!w.tylkoZLektorem || kino.daneLektora)
+    .map(w=>`\n      <div class="${w.klasa}">${w.html}</div>`).join('') + '\n      ');
+}
+
 function kinoEnd(skipped){
   if(!kino.active) return;
-  if(kino.film === 'vgr') vgrCleanup();
   kinoPauseSet(false);
   kino.active = false; cancelAnimationFrame(kino.raf); kinoWake();
   placeBodiesAt(reality.clockMs); updateProbes();                       // z powrotem na „teraz" 1:1
-  kino.ld.film.material.color.setScalar(1); kinoMembraneLabels(false);   // karta końcowa: bez etykiet błon w kadrze
-  PROBES.forEach(p=>{ if(p.atBody && probes.byId[p.id]) probes.byId[p.id].mk.visible = true; });
+  try{ kinoFilm().sprzataj(); }catch(e){ console.error('kino sprzataj', e); }   // wyjątek haka nie może zatrzymać oddania sceny
   camera.up.set(0,1,0); camera.fov = kino.saved.fov; camera.updateProjectionMatrix(); camera.lookAt(controls.target);
   controls.minDistance = 2; controls.maxDistance = 60000; controls.enabled = true;   // jak focusProbe: można krążyć przy sondzie
   renderer.domElement.style.pointerEvents = '';
@@ -6391,6 +6403,7 @@ function kinoEnd(skipped){
   document.getElementById('kDate').classList.remove('show');
   document.querySelectorAll('#kino .k-slot').forEach(s=>s.classList.remove('show'));
   document.body.classList.remove('kino-run');
+  kinoKartaWstaw();
   document.getElementById('kino').classList.add('end');
   kinoAudioStop(skipped ? 0.4 : 3);
 }
@@ -6478,30 +6491,62 @@ function kinoAudioTick(t, tc){
 
 const kinoWpis = FilmyRejestr.zAdresu(location.search);   // który film sceny startuje z adresu (filmy/rejestr.js)
 
-/* ---------- start z URL ---------- */
-if(kinoWpis && kinoWpis.id === 'voyager'){
+/* ---------- tabela haków filmów sceny i wspólny start ----------
+   Każdy film sceny z filmy/rejestr.js ma tu wpis FILMY_SCENY['<id>'] (komplet pilnuje FilmyRejestr.sprawdzHaki).
+   Voyager i Mrugnięcie to przejściówki z własną pętlą: ich `buduj` przestawia scenę (skórka, etykiety, chmury). */
+const FILMY_SCENY = {};
+function kinoFilm(){ return FILMY_SCENY[kino.film]; }
+function kinoUruchom(wpis){
+  const F = FILMY_SCENY[wpis.id], braki = FilmyRejestr.sprawdzHaki(wpis.id, F);
+  if(braki.length) throw new Error(braki.join('; '));
+  kino.film = wpis.id; kino.karta = F.karta;
   kinoBuildDom(); document.body.classList.add('kino-on', 'kino-run'); document.getElementById('kino').classList.add('loading');
   // Kino w capture: Esc pomija film (bez goSystem z globalnego handlera)
   addEventListener('keydown', e=>{ if(e.key==='Escape' && kino.active){ kinoEnd(true); e.stopImmediatePropagation(); } }, true);
   addEventListener('keydown', e=>{ if(e.key===' ' && kino.active && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-  const boot = ()=>{
-    if(!document.getElementById('loader').classList.contains('hide') || !PROBE_EPHEM){ setTimeout(boot, 120); return; }
-    if(!probes.active){ startProbes(); setToggle('tProbes', true); }
-    const wait = ()=>{
-      if(!probes.byId[KINO_PROBE]){ setTimeout(wait, 80); return; }
-      try{ const ei = SKINS.earth.findIndex(s=>s.live); if(ei > 0) applySkin('earth', ei); }catch(e){ console.error('kino skin', e); }
-      // film: etykiety i chmury Ziemi domyślnie wyłączone (przełączniki w panelu pokazują ten stan), shadery
-      // skompilowane za ekranem wczytywania — bez tego pierwsze odtworzenie przycinało przy najeździe na Ziemię
-      showLabels = false; labelLayer.style.display = 'none'; setToggle('tLabels', false);
-      showClouds = false; { const ec = PLANETS.find(p=>p.earth); if(ec && ec._clouds) ec._clouds.visible = false; } setToggle('tClouds', false);
-      try{ renderer.compile(scene, camera); }catch(e){ console.error('kino compile', e); }
-      kino.ready = true; kinoStart();
-    };
-    wait();
+  if(F.wczytaj) F.wczytaj();
+  const czekaj = ()=>{
+    if(!F.gotowy()){ setTimeout(czekaj, 120); return; }
+    F.buduj();
+    // shadery skompilowane za ekranem wczytywania — bez tego pierwsze odtworzenie przycinało przy najeździe na Ziemię
+    try{ renderer.compile(scene, camera); }catch(e){ console.error('kino compile', e); }
+    kino.ready = true; kinoStart();
   };
-  boot();
-  if(typeof window !== 'undefined') window.__kino = kino;
+  czekaj();
+  window.__kino = kino;
 }
+
+/* ---------- wspólne haki filmów 1 i 2 ---------- */
+// ekran wczytywania schowany, efemerydy sond, warstwa sond (włącza ją sam) i marker Voyagera 1
+function kinoSondyGotowe(){
+  if(!document.getElementById('loader').classList.contains('hide') || !PROBE_EPHEM) return false;
+  if(!probes.active){ startProbes(); setToggle('tProbes', true); }
+  return !!probes.byId[KINO_PROBE];
+}
+// film: Ziemia na żywo, etykiety i chmury wyłączone (przełączniki w panelu pokazują ten stan)
+function kinoScenaLekka(){
+  try{ const ei = SKINS.earth.findIndex(s=>s.live); if(ei > 0) applySkin('earth', ei); }catch(e){ console.error('kino skin', e); }
+  showLabels = false; labelLayer.style.display = 'none'; setToggle('tLabels', false);
+  showClouds = false; { const ec = PLANETS.find(p=>p.earth); if(ec && ec._clouds) ec._clouds.visible = false; } setToggle('tClouds', false);
+}
+function kinoSondySprzataj(){
+  kino.ld.film.material.color.setScalar(1); kinoMembraneLabels(false);   // karta końcowa: bez etykiet błon w kadrze
+  PROBES.forEach(p=>{ if(p.atBody && probes.byId[p.id]) probes.byId[p.id].mk.visible = true; });
+}
+
+FILMY_SCENY['voyager'] = {
+  wlasnaPetla: true, koniec: 'scena',
+  gotowy: kinoSondyGotowe,
+  buduj: kinoScenaLekka,
+  start: voyagerStart,
+  sprzataj: kinoSondySprzataj,
+  zostan: ()=>kinoMembraneLabels(true),
+  get karta(){ return { tytul:'Voyager 1', wiersze:[
+    { klasa:'k-sub', html:'Dane: NASA/JPL Horizons · film i scena na żywo: <a href="https://voyager.kodownik.co/">voyager.kodownik.co</a>' },
+    ...kinoWierszVgr(),
+    { klasa:'k-sub k-next', html:'Film 2: <a href="https://voyager.kodownik.co/?mrugniecie">Mrugnięcie — V-G-R z Ziemi do Voyagera 1</a>' },
+  ] }; },
+};
 
 /* ============================================================
    Film „Mrugnięcie" (?mrugniecie) — V-G-R alfabetem Morse'a z Ziemi do Voyagera 1
@@ -6509,7 +6554,7 @@ if(kinoWpis && kinoWpis.id === 'voyager'){
    Oś czasu, zegar czoła światła, zmierzch per miasto i pozy kamery: mrugniecie.js (Mrug, testowane).
    Tu: miasta mrugające o zmierzchu (geo/edu-data.json), latarka w Warszawie, pociąg błysków na promieniu
    Ziemia→sonda w PRAWDZIWEJ skali (jednostka Morse'a = 0,22 s światła), kropka Ziemi zza sondy.
-   Wspólne z filmem 1: DOM #kino, napisy (kinoSlots), pauza, dźwięk, sprzątanie (kinoEnd → vgrCleanup).
+   Wspólne z filmem 1: DOM #kino, napisy (kinoSlots), pauza, dźwięk, sprzątanie (kinoEnd → sprzataj → vgrCleanup).
    ============================================================ */
 const VGR_PL = { lon:21.01, lat:52.23 };                       // Warszawa — latarka, którą śledzimy
 const vgr = { built:false, n:0, lon:null, sLat:null, cLat:null, pop:null, ph:null, names:null, pts:null, col:null,
@@ -6721,8 +6766,7 @@ function vgrAudioTick(L, gate){
 }
 
 function vgrStart(){
-  if(!kino.ready || !vgr.built) return;
-  kino.film = 'vgr';
+  if(!vgr.built) return;
   const P = PROBES.find(p=>p.id===KINO_PROBE), e = probeEphem(P);
   kino.crossMs = Date.parse(e.lightDay.geometric); kino.downMs = Date.parse(e.lightDay.downlink);
   kino.mk = probes.byId[KINO_PROBE].mk;
@@ -6761,29 +6805,21 @@ function vgrStart(){
   cancelAnimationFrame(kino.raf); kino.raf = requestAnimationFrame(vgrLoop);
 }
 
-if(kinoWpis && kinoWpis.id === 'mrugniecie'){
-  kino.film = 'vgr';
-  kinoBuildDom(); document.body.classList.add('kino-on', 'kino-run'); document.getElementById('kino').classList.add('loading');
-  { const end = document.getElementById('kEnd');                       // karta końcowa tego filmu
-    end.querySelector('.k-h1').textContent = 'Mrugnięcie';
-    end.querySelector('.k-sub').innerHTML = 'Dane: NASA/JPL Horizons · film 1: <a href="https://voyager.kodownik.co/">Voyager 1 na granicy dnia świetlnego</a>';
-    end.querySelector('.k-next').remove(); }                           // link „Film 2” tylko na karcie filmu 1
-  addEventListener('keydown', e=>{ if(e.key==='Escape' && kino.active){ kinoEnd(true); e.stopImmediatePropagation(); } }, true);
-  addEventListener('keydown', e=>{ if(e.key===' ' && kino.active && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-  fetch('geo/edu-data.json?v='+APP_VER).then(r=>r.json()).then(vgrBuild).catch(err=>console.error('mrugniecie: edu-data', err));
-  const boot = ()=>{
-    if(!document.getElementById('loader').classList.contains('hide') || !PROBE_EPHEM || !vgr.built){ setTimeout(boot, 120); return; }
-    if(!probes.active){ startProbes(); setToggle('tProbes', true); }
-    const wait = ()=>{
-      if(!probes.byId[KINO_PROBE]){ setTimeout(wait, 80); return; }
-      try{ const ei = SKINS.earth.findIndex(s=>s.live); if(ei > 0) applySkin('earth', ei); }catch(e){ console.error('kino skin', e); }
-      showLabels = false; labelLayer.style.display = 'none'; setToggle('tLabels', false);
-      showClouds = false; { const ec = PLANETS.find(p=>p.earth); if(ec && ec._clouds) ec._clouds.visible = false; } setToggle('tClouds', false);
-      vgr.pts.visible = true; try{ renderer.compile(scene, camera); }catch(e){ console.error('kino compile', e); }
-      kino.ready = true; vgrStart();
-    };
-    wait();
-  };
-  boot();
-  window.__kino = kino; window.__vgr = vgr;
-}
+FILMY_SCENY['mrugniecie'] = {
+  wlasnaPetla: true, koniec: 'scena',
+  wczytaj(){
+    window.__vgr = vgr;
+    fetch('geo/edu-data.json?v='+APP_VER).then(r=>r.json()).then(vgrBuild).catch(err=>console.error('mrugniecie: edu-data', err));
+  },
+  gotowy: ()=>vgr.built && kinoSondyGotowe(),
+  buduj(){ kinoScenaLekka(); vgr.pts.visible = true; },   // punkty miast widoczne przed kompilacją shaderów
+  start: vgrStart,
+  sprzataj(){ vgrCleanup(); kinoSondySprzataj(); },
+  zostan: ()=>kinoMembraneLabels(true),
+  get karta(){ return { tytul:'Mrugnięcie', wiersze:[
+    { klasa:'k-sub', html:'Dane: NASA/JPL Horizons · film 1: <a href="https://voyager.kodownik.co/">Voyager 1 na granicy dnia świetlnego</a>' },
+    ...kinoWierszVgr(),
+  ] }; },
+};
+
+if(kinoWpis) kinoUruchom(kinoWpis);
