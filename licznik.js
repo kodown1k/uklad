@@ -12,15 +12,19 @@
 
   var HOST = 'voyager.kodownik.co';
   var BAZA = 'https://kodownik.co/_l/voyager/';
-  // strony rozróżniane w panelu (podpis „voyager/<strona>”); nowa = wpis tu + gałąź w `strona`
-  var STRONY = ['film', 'mrugniecie', 'scena', 'filmy'];
+  // Rejestr filmów czytany dopiero w funkcjach: filmy/index.html ładuje licznik bez niego.
+  function rejestr() { return root.FilmyRejestr || require('./filmy/rejestr.js'); }
 
-  // Która strona Voyagera: kolejność jak w solar.js (?mrugniecie i ?film/?kino; ?zjawisko=… to nie film).
+  // strony rozróżniane w panelu (podpis „voyager/<strona>”); nowy film = sam wpis w filmy/rejestr.js
+  function strony() {
+    return rejestr().FILMY.map(function (f) { return f.zapytanie; }).concat(['scena', 'filmy']);
+  }
+
+  // Która strona Voyagera: film ten sam, który startuje solar.js (`zAdresu`); strona filmów nie pyta rejestru.
   function strona(pathname, search) {
     if (/^\/filmy\//.test(pathname)) return 'filmy';
-    if (/[?&]mrugniecie\b/.test(search)) return 'mrugniecie';
-    if (/[?&](film|kino)\b/.test(search) && !/[?&]zjawisko=/.test(search)) return 'film';
-    return 'scena';
+    var wpis = rejestr().zAdresu(search);
+    return wpis ? wpis.zapytanie : 'scena';
   }
 
   // Adres piksela albo null (inny host: kodownik.co/uklad/, localhost, file://).
@@ -29,7 +33,7 @@
     return BAZA + strona(pathname || '/', search || '') + '.gif';
   }
 
-  var api = { piksel: piksel, strona: strona, STRONY: STRONY, HOST: HOST, BAZA: BAZA };
+  var api = { piksel: piksel, strona: strona, strony: strony, HOST: HOST, BAZA: BAZA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Licznik = api;

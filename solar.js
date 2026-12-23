@@ -6408,8 +6408,10 @@ function kinoAudioTick(t, tc){
   }
 }
 
+const kinoWpis = FilmyRejestr.zAdresu(location.search);   // który film sceny startuje z adresu (filmy/rejestr.js)
+
 /* ---------- start z URL ---------- */
-if(/[?&](film|kino)\b/.test(location.search) && !/[?&]zjawisko=/.test(location.search) && !/[?&]geologia=/.test(location.search)){   // ?zjawisko=… to widok zjawisk (jego hak smoke filmu), ?geologia=… — hak smoke filmu Geologii (&film=zejscie)
+if(kinoWpis && kinoWpis.id === 'voyager'){
   kinoBuildDom(); document.body.classList.add('kino-on', 'kino-run'); document.getElementById('kino').classList.add('loading');
   // Kino w capture: Esc pomija film (bez goSystem z globalnego handlera)
   addEventListener('keydown', e=>{ if(e.key==='Escape' && kino.active){ kinoEnd(true); e.stopImmediatePropagation(); } }, true);
@@ -6690,7 +6692,7 @@ function vgrStart(){
   cancelAnimationFrame(kino.raf); kino.raf = requestAnimationFrame(vgrLoop);
 }
 
-if(/[?&]mrugniecie\b/.test(location.search)){
+if(kinoWpis && kinoWpis.id === 'mrugniecie'){
   kino.film = 'vgr';
   kinoBuildDom(); document.body.classList.add('kino-on', 'kino-run'); document.getElementById('kino').classList.add('loading');
   { const end = document.getElementById('kEnd');                       // karta końcowa tego filmu
