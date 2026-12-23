@@ -3341,6 +3341,7 @@ function _solSceneObjects(){
   if(sats.points)   objs.push(sats.points);
   if(trueDots)      objs.push(trueDots);
   if(asterism.root) objs.push(asterism.root);
+  Object.values(roje.byId).forEach(o => objs.push(o.grp));
   return objs;
 }
 function setSceneVisible(which, v){
@@ -5754,6 +5755,173 @@ addEventListener('resize', ()=>{
 addEventListener('keydown', e=>{ if(e.key==='Escape'){
   if(cosmos.scale==='exgalaxy'){ exitToSystem(); return; }   // Esc wychodzi z god-view (spec §5; exitToSystem→exitExgalaxy = powrót kontekstowy)
   if(flight.active) exitFlight(); goSystem(); } });
+
+/* ============================================================
+   Roje meteorów (szkielet za ?roje)
+   Dla każdego wpisu ZjawiskaRoje.ROJE: orbita i znacznik ciała macierzystego, struga pyłu w miejscu, gdzie mija ją
+   Ziemia, i promień z Ziemi ku radiantowi. Warstwa ma własny takt (setInterval, jak sondy), niczego nie dopisuje do
+   `animate` i nie przestawia żadnego ciała Układu: czyta zegar sceny (probeClockMs) i pozycję Ziemi ze sceny.
+   Bez ?roje i bez haka smoke nie powstaje żaden obiekt ani takt.
+   ============================================================ */
+const roje = { wl:false, byId:{}, timer:0 };    // wl = warstwa zbudowana; byId[id] = { roj, grp, os, …, reczny }
+const ROJE_TAKT_MS = 1000;
+const ROJE_LUK_AU = 0.6;                        // pół długości łuku strugi, mierzone wzdłuż orbity strumienia
+const ROJE_PUNKTY = 5000;                       // liczba cząstek strugi (umowna, nie pomiar gęstości pyłu)
+const ROJE_PROMIEN_N = 48;                      // odcinki promienia radiantu
+const ROJE_FONT = '600 40px "Space Grotesk"';
+const ROJE_PX = 0.00035;                        // piksel kanwy napisu → skala sprite'a (jak podpis błony: 0,49 / 1400)
+
+// Napis w scenie o stałym rozmiarze na ekranie (etykiety DOM rzutuje co klatkę animate — warstwa jej nie rusza)
+function rojeNapis(kolor){
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({sizeAttenuation:false, transparent:true, depthTest:false,
+    depthWrite:false, toneMapped:false}));
+  s.center.set(0, -0.3); s.renderOrder = 10; s.userData = { kolor, tekst:'' };   // w prawo i w górę od kotwicy
+  return s;
+}
+// Nowa tekstura tylko przy zmianie tekstu; stara zwolniona
+function rojeNapisz(s, tekst){
+  if(tekst === s.userData.tekst) return;
+  s.userData.tekst = tekst;
+  const cv = document.createElement('canvas'), x = cv.getContext('2d'), font = ROJE_FONT + ', sans-serif';
+  x.font = font; cv.width = Math.ceil(x.measureText(tekst).width) + 32; cv.height = 60;
+  x.font = font;                                                    // zmiana rozmiaru kanwy zeruje jej stan
+  x.fillStyle = 'rgba(2,8,16,0.62)'; x.fillRect(0, 0, cv.width, cv.height);
+  x.fillStyle = s.userData.kolor; x.fillText(tekst, 16, 44);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+  if(s.material.map) s.material.map.dispose();
+  s.material.map = t; s.material.needsUpdate = true;
+  s.scale.set(cv.width*ROJE_PX, cv.height*ROJE_PX, 1);
+}
+
+// Oś strugi: łamana [j. sceny] wzdłuż orbity strumienia, ±ROJE_LUK_AU od punktu najbliższego Ziemi w maksimum roju
+function rojeOs(roj, maks){
+  const o = roj.strumien.orbita, rad = Math.PI/180, KROK = 0.25;    // krok anomalii prawdziwej [°], ok. 0,006 AU przy Ziemi
+  const nu0 = ZjawiskaRoje.odlegloscOdOrbity(o, maks).nu;
+  const punkt = nu => eclToScene(Ephemeris.orbitalToEcliptic(o.a, o.e, o.i*rad, o.wezel*rad, o.argPeri*rad, nu*rad));
+  const ramie = zwrot => {
+    const pts = []; let p = punkt(nu0), droga = 0;
+    for(let k=1; droga < ROJE_LUK_AU*AU_SCALE && k*KROK < 180; k++){ const q = punkt(nu0 + zwrot*k*KROK); droga += q.distanceTo(p); pts.push(q); p = q; }
+    return pts;
+  };
+  return ramie(-1).reverse().concat([punkt(nu0)], ramie(1));
+}
+
+// Struga: cząstki wokół osi, gęstość maleje od osi (rozkład Gaussa ucięty na promieniu R, gdzie zostaje 10% gęstości
+// z osi — tyle, ile model `aktywny` daje na granicy okna). Generator z ziarnem: każde wczytanie strony daje ten sam obraz.
+function rojeStruga(roj, os, R){
+  let s = moonSeed(roj.id);
+  const los = ()=>{ s=(s+0x6D2B79F5)|0; let t=Math.imul(s^(s>>>15),1|s); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; }; // mulberry32
+  const dl = [0]; for(let i=1; i<os.length; i++) dl.push(dl[i-1] + os[i].distanceTo(os[i-1]));
+  const pos = new Float32Array(ROJE_PUNKTY*3), T = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), P = new THREE.Vector3();
+  for(let k=0; k<ROJE_PUNKTY; k++){
+    const d = los()*dl[dl.length-1];
+    let i = 1; while(i < dl.length-1 && dl[i] < d) i++;
+    P.lerpVectors(os[i-1], os[i], (d - dl[i-1])/(dl[i] - dl[i-1]));
+    T.subVectors(os[i], os[i-1]).normalize();
+    U.set(0, 1, 0); if(Math.abs(T.y) > 0.9) U.set(1, 0, 0);
+    U.cross(T).normalize(); V.crossVectors(T, U);
+    const r = R*Math.sqrt(-Math.log10(1 - 0.9*los())), fi = los()*Math.PI*2;
+    P.addScaledVector(U, r*Math.cos(fi)).addScaledVector(V, r*Math.sin(fi)).toArray(pos, k*3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({color:0xcfe8d6, size:1.6, sizeAttenuation:false, transparent:true, opacity:0.55, depthWrite:false}));
+}
+
+function rojeZbuduj(roj){
+  const rok = roj.kalendarz.rok, maks = ZjawiskaRoje.oknoRoku(roj, rok).maks;
+  const grp = new THREE.Group(); grp.visible = false; grp.name = 'roj:'+roj.id;
+  // orbita ciała macierzystego; gdy ciało jest już w COMETS, scena ma jego orbitę
+  if(!COMETS.some(c=>c.id === roj.cialo.kometaSceny)){
+    const el = ZjawiskaRoje.elementyDoPositionAt(roj.cialo.orbita);
+    grp.add(buildFlowOrbit(Ephemeris.sampleOrbit(el, maks, 256).map(eclToScene), Ephemeris.sampleOrbitPhases(el, maks, 256), 0x9be0b4, {opacity:0.4}));
+  }
+  // znacznik jądra: krążek o stałym rozmiarze na ekranie, bez komy i ogonów
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.arc(32, 32, 28, 0, Math.PI*2); x.fill();
+  const jadro = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv), color:0xdfeee4, sizeAttenuation:false, transparent:true, depthWrite:false}));
+  jadro.scale.set(0.009, 0.009, 1);
+  const napisJadra = rojeNapis('#c9f2d6');
+  const os = rojeOs(roj, maks);
+  const struga = rojeStruga(roj, os, ZjawiskaRoje.szerokoscStrugi(roj, rok)/2*AU_SCALE);
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ROJE_PROMIEN_N+1)*3), 3));
+  const promien = new THREE.Line(pg, new THREE.LineBasicMaterial({color:0xffd9a0, transparent:true, opacity:0.45, depthWrite:false}));
+  promien.frustumCulled = false;                                    // końce zmieniają się w takcie
+  const napisRadiantu = rojeNapis('#ffe2b3');
+  grp.add(jadro, napisJadra, struga, promien, napisRadiantu);
+  scene.add(grp);
+  roje.byId[roj.id] = { roj, grp, os, struga, jadro, napisJadra, promien, napisRadiantu, reczny:null };   // reczny: null = widoczność z aktywności roju
+}
+
+// JEDYNY pisarz widoczności, pozycji i napisów warstwy (poza chowaniem Układu w setSceneVisible)
+function rojeTakt(){
+  const jd = Ephemeris.julianDate(probeClockMs());
+  const wUkladzie = cosmos.scale === 'system' && cosmos.systemId === 'sol' && !kino.active;
+  Object.values(roje.byId).forEach(o=>{
+    o.grp.visible = wUkladzie && (o.reczny !== null ? o.reczny : ZjawiskaRoje.aktywny(o.roj, jd) > 0);
+    if(!o.grp.visible) return;
+    const p = ZjawiskaRoje.pozycjaCiala(o.roj, jd);
+    o.jadro.position.copy(eclToScene(p)); o.napisJadra.position.copy(o.jadro.position);
+    rojeNapisz(o.napisJadra, `${o.roj.cialo.nazwa} · ${Math.hypot(p.x, p.y, p.z).toFixed(2).replace('.', ',')} AU od Słońca`);
+    // promień radiantu: odcinki gęstsze przy Ziemi (odcinek przecinający płaszczyznę kamery nie rysuje się)
+    const rd = ZjawiskaRoje.radiantW(o.roj, jd), kon = skyDir(rd.ra, rd.dec).multiplyScalar(SKY_R);
+    const ziemia = worldPos(bodies.find(b=>b.data.id === 'earth')), a = o.promien.geometry.attributes.position, q = new THREE.Vector3();
+    for(let i=0; i<=ROJE_PROMIEN_N; i++){ q.lerpVectors(ziemia, kon, (i/ROJE_PROMIEN_N)**2); a.setXYZ(i, q.x, q.y, q.z); }
+    a.needsUpdate = true;
+    o.napisRadiantu.position.copy(kon);
+    rojeNapisz(o.napisRadiantu, 'Radiant: ' + o.roj.nazwa);
+  });
+}
+// Widoczność ręczna: true / false; null wraca do automatu. Poza Układem i w filmie warstwa i tak jest ukryta.
+function rojePokaz(id, widoczny){
+  const o = roje.byId[id]; if(!o) throw new Error('Roje: nieznany rój „'+id+'”');
+  o.reczny = widoczny; rojeTakt();
+}
+function rojeStart(){
+  if(roje.wl) return;
+  roje.wl = true;
+  ZjawiskaRoje.ROJE.forEach(rojeZbuduj);
+  rojeTakt();
+  roje.timer = setInterval(rojeTakt, ROJE_TAKT_MS);
+  // napis narysowany przed wczytaniem kroju dostaje krój zastępczy — po wczytaniu rysuje się ponownie
+  document.fonts.load(ROJE_FONT).then(()=>{
+    Object.values(roje.byId).forEach(o=>{ o.napisJadra.userData.tekst = o.napisRadiantu.userData.tekst = ''; });
+    rojeTakt();
+  }).catch(()=>{});
+}
+
+// Odległość [j. sceny] środka Ziemi w scenie od narysowanej osi strugi — mierzy scenę, nie wzór z danych
+function rojeOdOsi(o){
+  const z = o.struga.worldToLocal(worldPos(bodies.find(b=>b.data.id === 'earth'))), q = new THREE.Vector3();
+  let d = Infinity;
+  for(let i=1; i<o.os.length; i++) d = Math.min(d, new THREE.Line3(o.os[i-1], o.os[i]).closestPointToPoint(z, true, q).distanceTo(z));
+  return d;
+}
+
+/* Smoke/CI ?smoke&roj=<id>[&jd=<JD>]: wymusza widoczność roju, z `jd` przestawia zegar sceny (jedyny zapis
+   reality.clockMs w tej sekcji), a gdy animate postawi planety dla tego zegara, wypisuje ROJE_READY <id> <odległość>. */
+{
+  const q = new URLSearchParams(location.search), id = q.has('smoke') ? q.get('roj') : null;
+  if(q.has('roje') || id) rojeStart();
+  if(id){
+    if(q.has('jd')){
+      const jd = Number(q.get('jd'));
+      if(!(jd > 0)) throw new Error('Roje: zła data jd='+q.get('jd'));
+      reality.clockMs = (jd - 2440587.5)*86400000;
+    }
+    rojePokaz(id, true);
+    const el = Ephemeris.REAL_PLANETS.find(p=>p.id === 'earth'), ziemia = bodies.find(b=>b.data.id === 'earth');
+    let klatki = 0;
+    const czekaj = ()=>{                                            // rAF po animate tej samej klatki
+      if(worldPos(ziemia).distanceTo(eclToScene(Ephemeris.positionAt(el, Ephemeris.julianDate(reality.clockMs)))) > 1e-6){
+        if(++klatki > 300) console.error('Roje: Ziemia nie poszła za zegarem sceny'); else requestAnimationFrame(czekaj);
+        return;
+      }
+      rojeTakt();
+      console.log('ROJE_READY '+id+' '+rojeOdOsi(roje.byId[id]).toFixed(3));
+    };
+    requestAnimationFrame(czekaj);
+  }
+}
 
 /* ============================================================
    Tryb filmowy ?film — „Voyager 1 na granicy dnia świetlnego"
