@@ -556,7 +556,8 @@ function buildEarthLiveMaterial(){
     extensions:{ derivatives:true, fragDepth:true },
     uniforms:{
       dayTex:{value:day}, nightTex:{value:night}, specTex:{value:spec}, bumpTex:{value:bump},
-      sunDir:{value:new THREE.Vector3(1,0,0)}, relief:{value:0}, uTime:{value:0}, uApproach:{value:0}
+      sunDir:{value:new THREE.Vector3(1,0,0)}, relief:{value:0}, uTime:{value:0}, uApproach:{value:0},
+      uZorza:{value:1}, uBiolum:{value:1}             // siła zorzy i świecenia oceanu; film „Ursydy” je przygasza (ursSkala)
     },
     vertexShader:`
       #include <common>
@@ -573,7 +574,7 @@ function buildEarthLiveMaterial(){
       #include <common>
       #include <logdepthbuf_pars_fragment>
       uniform sampler2D dayTex, nightTex, specTex, bumpTex; uniform vec3 sunDir;
-      uniform float relief, uTime, uApproach;
+      uniform float relief, uTime, uApproach, uZorza, uBiolum;
       varying vec2 vUv; varying vec3 vNormalW; varying vec3 vPosW;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -610,11 +611,11 @@ function buildEarthLiveMaterial(){
         // Zorza polarna — owal ~60-75° szer., migotanie, mocniej po stronie nocnej
         float oval = smoothstep(0.62, 0.74, lat) * (1.0 - smoothstep(0.88, 0.99, lat));
         float shimmer = 0.5 + 0.5*sin(uTime*1.7 + vUv.x*30.0 + fbm(vec2(vUv.x*8.0, uTime*0.4))*7.0);
-        vec3 auroraCol = mix(vec3(0.2,1.0,0.55), vec3(0.5,0.3,1.0), 0.5+0.5*sin(uTime*0.6 + vUv.x*6.0));
+        vec3 auroraCol = mix(vec3(0.2,1.0,0.55), vec3(0.5,0.3,1.0), 0.5+0.5*sin(uTime*0.6 + vUv.x*6.0)) * uZorza;
         col += auroraCol * oval * shimmer * (0.3 + 0.7*night) * smoothstep(0.0, 0.25, uApproach) * 1.1;
         // Bioluminescencja oceanów — maska oceanu × noc × płynące smugi
         float bloom = fbm(vUv*vec2(14.0,7.0) + vec2(uTime*0.05, -uTime*0.03));
-        float biolum = smoothstep(0.55, 0.80, bloom) * ocean * night;
+        float biolum = smoothstep(0.55, 0.80, bloom) * ocean * night * uBiolum;
         col += vec3(0.10,0.85,0.95) * biolum * smoothstep(0.15, 0.5, uApproach) * 0.9;
 
         gl_FragColor = vec4(col, 1.0);
@@ -7109,5 +7110,120 @@ FILMY_SCENY['mrugniecie'] = {
     ...kinoWierszVgr(),
   ] }; },
 };
+
+/* ============================================================
+   Film Ursydy
+   Klocki sceny filmu „Ursydy: lot przez żywy Układ”: skala filmu, punkty planet i Ziemi, napisy w scenie.
+   Wołają je tylko haki filmu (start, klatka, sprzątanie), nic z pętli `animate`. Liczby gustu: UrsydyLot.USTAWIENIA.
+   `st` = wynik UrsydyLot.stan; `st` = null chowa obiekty i cofa to, co włączyło wywołanie z `st`.
+   ============================================================ */
+const URS_SKALA_SLONCA = 0.25;                   // Słońce w filmie: 2,25 j. zamiast 9
+const URS_ASTERYZM = 'Mała Niedźwiedzica';
+const urs = {
+  stan:null,                                     // rozmiary sprzed filmu; null = skala sceny
+  asteryzm:null,                                 // stan przełącznika asteryzmów sprzed filmu
+  warszawa:null, gwiazdy:null,                   // napisy w scenie
+  punktyPlanet:null, punktZiemi:null,
+};
+
+/* Skala filmu: mała Ziemia („Żywa”), planety w tej samej proporcji, mniejsze Słońce, bez księżyców. */
+function ursSkala(wl){
+  const zb = bodies.find(b=>b.data.earth);
+  if(wl){
+    if(urs.stan) return;
+    const rZ = UrsydyLot.kotwice(camera.aspect).rZ;              // promień Ziemi w filmie [j.]
+    const skalaPlanet = UrsydyLot.USTAWIENIA.skalaPlanet;
+    urs.stan = { trueScale, promienie: bodies.map(b=>b.data.radius) };
+    applyTrueScale(false);
+    zb._realMat = zb._realMat || zb.mesh.material;               // przy domyślnej skórce nikt go jeszcze nie zapisał
+    setEarthLive(zb, true);                                      // przed zmianą promienia: atmosfera = 1,06 promienia
+    bodies.forEach(b=>{
+      const k = b === zb ? rZ / b.data.radius : skalaPlanet;
+      b.mesh.scale.setScalar(k);
+      b.data.radius = b === zb ? rZ : b.data.radius * k;
+      (b.data._moons||[]).forEach(m=>{ m.pivot.visible = false; });
+    });
+    sun.scale.setScalar(URS_SKALA_SLONCA);
+    zb.mesh.material.uniforms.uZorza.value = UrsydyLot.USTAWIENIA.zorza;
+    zb.mesh.material.uniforms.uBiolum.value = UrsydyLot.USTAWIENIA.biolum;
+    updateMoonOrbits();
+  } else {
+    if(!urs.stan) return;
+    ursPrzywrocPromienie();
+    if(zb._liveMat){ zb._liveMat.uniforms.uZorza.value = 1; zb._liveMat.uniforms.uBiolum.value = 1; }
+    applyTrueScale(urs.stan.trueScale);                          // siatki, księżyce i Słońce
+    const sk = SKINS.earth[currentSkinIdx('earth')];
+    if(!(sk && sk.live)) setEarthLive(zb, false);                // bez applySkin: film niczego nie zapisuje
+    urs.stan = null;
+  }
+}
+function ursPrzywrocPromienie(){ bodies.forEach((b,i)=>{ b.data.radius = urs.stan.promienie[i]; }); }
+
+/* Planety i Ziemia widoczne z daleka: punkty o stałym rozmiarze na ekranie. Test głębi zostaje, więc tarcza planety
+   z bliska zasłania swój punkt. Pozycje z `body.group` przy każdym wywołaniu (zegar filmu rusza planetami). */
+function ursChmura(ciala, px){
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ciala.length*3), 3));
+  const o = new THREE.Points(g, new THREE.PointsMaterial({ color:0xffffff, size:px, sizeAttenuation:false,
+    transparent:true, depthWrite:false }));
+  o.frustumCulled = false; o.visible = false; o.raycast = function(){};
+  o.userData.ciala = ciala;
+  scene.add(o);
+  return o;
+}
+function ursPunktyKrycie(o, krycie){
+  o.visible = krycie > 0;
+  o.material.opacity = krycie;
+  if(!o.visible) return;
+  const a = o.geometry.attributes.position;
+  o.userData.ciala.forEach((b,i)=>{ const w = worldPos(b); a.setXYZ(i, w.x, w.y, w.z); });
+  a.needsUpdate = true;
+}
+function ursPunkty(st){
+  if(!urs.punktZiemi){
+    if(!st) return;
+    urs.punktyPlanet = ursChmura(bodies.filter(b=>!b.data.earth), UrsydyLot.USTAWIENIA.punktPlanetPx);
+    urs.punktZiemi = ursChmura(bodies.filter(b=>b.data.earth), UrsydyLot.USTAWIENIA.punktZiemiPx);
+  }
+  ursPunktyKrycie(urs.punktyPlanet, st ? st.punkty : 0);
+  ursPunktyKrycie(urs.punktZiemi, st ? st.kropka : 0);
+}
+
+/* Napisy „Warszawa” (na siatce Ziemi) i „Mała Niedźwiedzica” (na sferze gwiazd) oraz sam asteryzm. */
+function ursNapis(kolor, rodzic){
+  const s = rojeNapis(kolor);
+  s.visible = false; s.raycast = function(){};
+  rodzic.add(s);
+  return s;
+}
+function ursNapisKrycie(s, tekst, krycie, miejsce){
+  s.visible = krycie > 0;
+  s.material.opacity = krycie;
+  if(!s.visible) return;
+  // rojeNapisz rzutuje s.position, żeby wybrać stronę napisu — na tę chwilę podajemy położenie w świecie
+  s.position.copy(s.parent.localToWorld(miejsce.clone()));
+  rojeNapisz(s, [tekst]);
+  s.position.copy(miejsce);
+  s.scale.divideScalar(s.parent.getWorldScale(new THREE.Vector3()).x);   // skala rodzica mnoży rozmiar sprite'a
+}
+function ursAsteryzm(){
+  if(!urs.asteryzm){ urs.asteryzm = { on: asterism.on }; showAsterisms(true); }
+  // Co klatkę: zbiór buduje się w tle, a po pobraniu strona nakłada wybór widza.
+  if(asterism.items.some(it=>it.visible !== (it.name === URS_ASTERYZM))) applyAsterismVisibility(new Set([URS_ASTERYZM]));
+}
+function ursNapisy(st){
+  if(!st){
+    if(urs.warszawa) urs.warszawa.visible = urs.gwiazdy.visible = false;
+    if(urs.asteryzm){ applyAsterismVisibility(skyVisible); showAsterisms(urs.asteryzm.on); urs.asteryzm = null; }
+    return;
+  }
+  const zb = bodies.find(b=>b.data.earth);
+  if(!urs.warszawa){ urs.warszawa = ursNapis('#ffe2b0', zb.mesh); urs.gwiazdy = ursNapis('#bcd0ff', scene); }
+  ursAsteryzm();
+  zb.mesh.updateWorldMatrix(true, false);
+  ursNapisKrycie(urs.warszawa, 'Warszawa', st.warszawa, lonlatToLocal(21.01, 52.23, zb.mesh.geometry.parameters.radius));
+  const it = asterism.byName.get(URS_ASTERYZM);                    // przed pobraniem zbioru nie ma gdzie stanąć
+  ursNapisKrycie(urs.gwiazdy, URS_ASTERYZM, it ? st.niedzwiedzica : 0, it && it.labelPos);
+}
 
 if(kinoWpis) kinoUruchom(kinoWpis);
