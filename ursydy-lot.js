@@ -565,6 +565,29 @@
     return { pos: pos, target: V.add(pos, V.mul(l.kier, x.cel(t, pos))), roll: l.roll, fov: pole(K.aspekt) };
   }
 
+  /* ---------- pył przy kamerze ---------- */
+  var PYL = { n: 900, bok: 1.2, ziarno: 7 };            // liczba ziaren, bok sześcianu [j.], ziarno losowania
+  var BRZEG_PYLU = 0.2, BLISKO_PYLU = 0.01;             // pas zaniku przy ściance (ułamek pół boku) i przy kamerze [j.]
+
+  // Ziarna stoją w świecie (siatka o okresie `bok`), a sześcian o tym boku jedzie z kamerą `pos`. `ziarna` = 3n liczb
+  // z [0, 1); `wyjscie` = 4n: położenie względem kamery i krycie. Krycie schodzi do 0 przy ściance, na której ziarno
+  // przeskakuje na drugą stronę, i tuż przy kamerze.
+  function pylWokol(pos, bok, ziarna, wyjscie) {
+    var n = ziarna.length / 3, h = bok / 2;
+    for (var i = 0; i < n; i++) {
+      var m = 0, kw = 0;
+      for (var k = 0; k < 3; k++) {
+        var x = (ziarna[3 * i + k] * bok - pos[k] + h) % bok;
+        x += x < 0 ? h : -h;
+        wyjscie[4 * i + k] = x;
+        m = Math.max(m, Math.abs(x) / h);
+        kw += x * x;
+      }
+      wyjscie[4 * i + 3] = przytnij((1 - m) / BRZEG_PYLU) * Kino.smooth((Math.sqrt(kw) - BLISKO_PYLU) / BLISKO_PYLU);
+    }
+    return wyjscie;
+  }
+
   /* ---------- stan ---------- */
   var PRZEJSCIE = 0.8;                                  // s miękkiego przejścia krycia
   var ETYKIETA_OD = 0.3, ETYKIETA_DO = 0.6;             // [j.] od środka Ziemi: napis „Warszawa” pełny / zgaszony
@@ -622,7 +645,7 @@
 
   var api = {
     poza: poza, stan: stan,
-    UJECIA: UJECIA, LEKTOR: LEKTOR, USTAWIENIA: USTAWIENIA,
+    UJECIA: UJECIA, LEKTOR: LEKTOR, USTAWIENIA: USTAWIENIA, WARSZAWA: WARSZAWA, PYL: PYL, pylWokol: pylWokol,
     wszystkieWersy: wszystkieWersy, zegarMs: zegarMs, kotwice: kotwice
   };
   if (wezel) module.exports = api;
