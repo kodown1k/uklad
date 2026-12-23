@@ -6,6 +6,7 @@
    - sprawdzRoj / sprawdzZrodlo: walidacja kształtu wpisu (pełna lista pól każdego poziomu) i samego źródła,
    - lamSlonca / chwilaLamS: długość Słońca J2000 z pozycji Ziemi w ephemeris.js (+180°) i jej odwrotność,
    - oknoRoku / aktywny: okno aktywności roku maksimum i model aktywności 0..1 (spadek wykładniczy w λ☉),
+   - oknoNastepne: okno trwające w danej chwili albo najbliższe przyszłe (karta roju: za ile dni Ziemia wejdzie w strugę),
    - radiantW / wysokoscRadiantu: położenie radiantu (interpolacja tabeli) i jego wysokość nad horyzontem,
    - widziane: ZHR → liczba meteorów na godzinę przy danej wysokości radiantu i zasięgu gwiazdowym,
    - elementyDoPositionAt / pozycjaCiala: elementy z epoką → kształt Ephemeris.positionAt; położenie ciała macierzystego,
@@ -203,6 +204,17 @@
       if (odl < bestOdl) { best = o; bestOdl = odl; }
     }
     return best;
+  }
+
+  // Okno zawierające `jd`, a gdy żadne nie zawiera — najbliższe z `od` > jd. Pierwsze jeszcze nieskończone okno ma obie
+  // własności; okno roku r0 + 1 kończy się po jego maksimum, czyli zawsze po `jd`.
+  function oknoNastepne(w, jd) {
+    var r0 = rokUTC(jd), o;
+    for (var r = r0 - 1; r <= r0 + 1; r++) {
+      o = oknoRoku(w, r);
+      if (jd <= o.do) return o;
+    }
+    return o;
   }
 
   // Aktywność 0..1 (model, nie pomiar): 1 w maksimum, 10^(−B·|Δλ|), na bliższej granicy okna 0,1; poza oknem 0.
@@ -738,7 +750,7 @@
 
   var api = {
     ROJE: ROJE, ATMOSFERA: ATMOSFERA, roj: roj, sprawdzRoj: sprawdzRoj, sprawdzZrodlo: sprawdzZrodlo,
-    lamSlonca: lamSlonca, chwilaLamS: chwilaLamS, oknoRoku: oknoRoku, aktywny: aktywny,
+    lamSlonca: lamSlonca, chwilaLamS: chwilaLamS, oknoRoku: oknoRoku, oknoNastepne: oknoNastepne, aktywny: aktywny,
     radiantW: radiantW, wysokoscRadiantu: wysokoscRadiantu, widziane: widziane,
     elementyDoPositionAt: elementyDoPositionAt, pozycjaCiala: pozycjaCiala,
     odlegloscOdOrbity: odlegloscOdOrbity, szerokoscStrugi: szerokoscStrugi,
