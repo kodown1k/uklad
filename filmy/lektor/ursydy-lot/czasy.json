@@ -1,0 +1,621 @@
+{
+ "glos": "Gawędziarka",
+ "wersy": {
+  "bryla/1": {
+   "plik": "bryla_1.mp3",
+   "czas_s": 5.97,
+   "skrot": "c65940a83931fdcc7b88451113b136b7b412bc63",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    130
+   ],
+   "plik_sha1": "484f3aa2086a2c507f8ecb5f42285aec00466cf6"
+  },
+  "bryla/2": {
+   "plik": "bryla_2.mp3",
+   "czas_s": 4.9,
+   "skrot": "85cc3d5c5fb57f10259802e789b4010ccc7b31cb",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    140
+   ],
+   "plik_sha1": "8295da46c59472c1b7a147a830a340ba5700e2e9"
+  },
+  "bryla/3": {
+   "plik": "bryla_3.mp3",
+   "czas_s": 5.15,
+   "skrot": "9ef6c5a7a6213f147078c0e47dad7cdc6206dbdc",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "5b2cd755aba8dc990180291d6169ad8713594181"
+  },
+  "bryla/4": {
+   "plik": "bryla_4.mp3",
+   "czas_s": 3.73,
+   "skrot": "1692495d763007481aaa410d49a8f12aee866285",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "cfedab65b5377d5131a33c32abf6c779840750ec"
+  },
+  "bryla/5": {
+   "plik": "bryla_5.mp3",
+   "czas_s": 4.41,
+   "skrot": "738f455bf005b56fc67b024a5f61cbc8dc119e64",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "2dec672df77c22f6117296cb721eaac7b2ca7cc9"
+  },
+  "bryla/6": {
+   "plik": "bryla_6.mp3",
+   "czas_s": 2.84,
+   "skrot": "fd168808ec8acbad187025eaff7182025ac22190",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "5e9a60896fe8dfcabacb0f20662dd54e618a08d5"
+  },
+  "bryla/7": {
+   "plik": "bryla_7.mp3",
+   "czas_s": 6.49,
+   "skrot": "bd6483950693508ae32cfd2cabd163162386c6f4",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "972bf79e5a8dae804a582b7aa4395c4040bd1212"
+  },
+  "linia/1": {
+   "plik": "linia_1.mp3",
+   "czas_s": 5.28,
+   "skrot": "7dff695ac5f078a38020ee62d3beeb43d629327f",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    20,
+    120
+   ],
+   "plik_sha1": "285201b0826cc5ec49c1b3821631a86596fd93a3"
+  },
+  "linia/2": {
+   "plik": "linia_2.mp3",
+   "czas_s": 5.34,
+   "skrot": "a2d3a4b2521f9ff72e924c5e63e105c78c2fab81",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "f19da234a1734da112719570db4ac74c10a2e4ed"
+  },
+  "linia/3": {
+   "plik": "linia_3.mp3",
+   "czas_s": 5.23,
+   "skrot": "dced8cab053e17afc29d3f4cbd01811fb813f950",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "6d7ae8df5b5bcee70bbe9853e50b806ea88b6eac"
+  },
+  "linia/4": {
+   "plik": "linia_4.mp3",
+   "czas_s": 6.04,
+   "skrot": "e9545be30091f49ece7a6f7890bcf5032a878818",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "ac51392b8359166f5e9808c1ea7696f8d7f214bb"
+  },
+  "linia/5": {
+   "plik": "linia_5.mp3",
+   "czas_s": 7,
+   "skrot": "13b2aa1be8d22a632ce7dea19fba79a803599fc6",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "f3d1b9ba6c0342c3f9bd2e68f701486eb58aab99"
+  },
+  "linia/6": {
+   "plik": "linia_6.mp3",
+   "czas_s": 2.65,
+   "skrot": "e44111ff073025eab574b076e838c3b60b41a2ef",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "8843956c385a716b70b6e79d16cac20cdc1855e7"
+  },
+  "linia/7": {
+   "plik": "linia_7.mp3",
+   "czas_s": 5.09,
+   "skrot": "b935d25a809366ffb467cb9a240831e795481fcf",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "a2c7507c13b224ddd32dabe189b159e3f56bc0a9"
+  },
+  "linia/8": {
+   "plik": "linia_8.mp3",
+   "czas_s": 4.04,
+   "skrot": "407a69a330aef02275365fa11b8155af5b0aeee2",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "2cbf00c0973fc7b8d89fc60ec249cb4de7cc4dbd"
+  },
+  "nad-drogami/1": {
+   "plik": "nad-drogami_1.mp3",
+   "czas_s": 3.01,
+   "skrot": "10c889893e3caa4fa878de2798171c8080f1c782",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "7ba04a41cda11bddbcbf935b2b66aa57a27772a5"
+  },
+  "nad-drogami/2": {
+   "plik": "nad-drogami_2.mp3",
+   "czas_s": 7.1,
+   "skrot": "b041c67a09421f4c55b60336819e5dc6cce3c5d4",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    50,
+    120
+   ],
+   "plik_sha1": "c3f8869e1fda46145a3cca57903a7b44f482af9d"
+  },
+  "nad-drogami/3": {
+   "plik": "nad-drogami_3.mp3",
+   "czas_s": 7.5,
+   "skrot": "3bb99644466b1b9d8af3b6c25e77e00ca0d44b50",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "13ecd522672f8fe7762798665efc54a99b0b3f25"
+  },
+  "nad-drogami/4": {
+   "plik": "nad-drogami_4.mp3",
+   "czas_s": 3.03,
+   "skrot": "84c82f9439ba071a3b58451edd6aeef5e82eed75",
+   "rms_db": -20.46,
+   "cisza_ms": [
+    40,
+    130
+   ],
+   "plik_sha1": "27451a337e4a0697b8e68266d047d6cb3405ad98"
+  },
+  "najdalej/1": {
+   "plik": "najdalej_1.mp3",
+   "czas_s": 6.09,
+   "skrot": "1c2cbaabfb970865f44411f0d7ae7b8e13f8150e",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "3d008772eb6e7e73e576517330044e59318aa471"
+  },
+  "najdalej/2": {
+   "plik": "najdalej_2.mp3",
+   "czas_s": 4.41,
+   "skrot": "9a34a6a1b3614472a0f260293efb16ae2d86bd8f",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "a1c9476a8d564f4bfd1dcd53de19de0ce006a68f"
+  },
+  "najdalej/3": {
+   "plik": "najdalej_3.mp3",
+   "czas_s": 7.62,
+   "skrot": "eb90585c017b83d5c80bf2100730afacd817ad9a",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "4c3ec32bad9e32baf36c6adc3d924dfe8dd05351"
+  },
+  "najdalej/4": {
+   "plik": "najdalej_4.mp3",
+   "czas_s": 3.42,
+   "skrot": "f9a30127634bb2af24ca035b527f41ba016e960f",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "985b665b01952f242b07c5105d526e2903b99bd8"
+  },
+  "noc/1": {
+   "plik": "noc_1.mp3",
+   "czas_s": 4.1,
+   "skrot": "63959511c513840a311a5631b488a45013f9712d",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "d5e41eab0c73baf7ee81ccba349cf453c5a91eba"
+  },
+  "noc/2": {
+   "plik": "noc_2.mp3",
+   "czas_s": 5.71,
+   "skrot": "8e23303720c3a52fa6b76fedd3ed0c67f07ed953",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "c1ed77aa90f9d41c097c766ceae7b79a88c93fc8"
+  },
+  "noc/3": {
+   "plik": "noc_3.mp3",
+   "czas_s": 3.41,
+   "skrot": "6a873c4569f05432e108cbe275491cfcc892e064",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "74a48a1eed4149ae1728ab1370ab3dd5ae918263"
+  },
+  "noc/4": {
+   "plik": "noc_4.mp3",
+   "czas_s": 5.52,
+   "skrot": "bbc09896b0953ac4046bd9e053543accaa435fbf",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "0ab87ab337bd1bd5144efbf282ec250ac890d3c0"
+  },
+  "noc/5": {
+   "plik": "noc_5.mp3",
+   "czas_s": 4.22,
+   "skrot": "ac3d1f97f1db321831335d46435d5d509b7c8d91",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "c019f74c15d201de9c7d7cf35ddcb3b60125b0bd"
+  },
+  "noc/6": {
+   "plik": "noc_6.mp3",
+   "czas_s": 5.34,
+   "skrot": "bad8eee6a406bc357229acf5637eb16e657b6961",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "71e263c4330771ea0c7a9bd35e4c2e4d45ee3b39"
+  },
+  "noc/7": {
+   "plik": "noc_7.mp3",
+   "czas_s": 4.7,
+   "skrot": "81a3cb3ab152ea1714d8a242c799d9b84ddf983e",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "deebba9831bad1cd922143f47456568c0ac014db"
+  },
+  "noc/8": {
+   "plik": "noc_8.mp3",
+   "czas_s": 4.75,
+   "skrot": "58256757776df66b51ecf3ba8e0f1dbde26a206d",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "a0e416e53c10765e54909df852f9b5212d28aafb"
+  },
+  "odjazd/1": {
+   "plik": "odjazd_1.mp3",
+   "czas_s": 6.4,
+   "skrot": "4cb9b9fc5728191b661919869dc45a614ed07475",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "91d1ad772d3d3cc424de17dda5b9f133d0fd8dd9"
+  },
+  "odjazd/2": {
+   "plik": "odjazd_2.mp3",
+   "czas_s": 4.13,
+   "skrot": "fed3d54e28f7f8dbbd64b35ab18a9f7080d98022",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    130
+   ],
+   "plik_sha1": "e3fc08a40b7fb0d291b4b831bf6d2630ad5316ba"
+  },
+  "odjazd/3": {
+   "plik": "odjazd_3.mp3",
+   "czas_s": 3.45,
+   "skrot": "3e61936e62e41913e8a7affe079332539c021386",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    40,
+    120
+   ],
+   "plik_sha1": "0dc496f15489a92996c1fd284d483f48cf5938fe"
+  },
+  "odjazd/4": {
+   "plik": "odjazd_4.mp3",
+   "czas_s": 4.22,
+   "skrot": "16799059eb08e40c567c7fdb634bcdcf86e0bc57",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "132f4eea22f2a6a2c30f7cf04037e144fb67d34a"
+  },
+  "odjazd/5": {
+   "plik": "odjazd_5.mp3",
+   "czas_s": 3.55,
+   "skrot": "7039039a1ce31fedacbe2658f75eaa05470ff185",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "459eb8fe336ed8aae17124a879d0c30bd0f6e4cf"
+  },
+  "odjazd/6": {
+   "plik": "odjazd_6.mp3",
+   "czas_s": 4.1,
+   "skrot": "793391ff1cc18f0d14eb6df4de31ef555574f5d0",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "048c3de9b8b3542d12dd722f2dd769e8db7085b1"
+  },
+  "odjazd/7": {
+   "plik": "odjazd_7.mp3",
+   "czas_s": 3.96,
+   "skrot": "5167711f708e7ccb332a097e933a8431e407db0a",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "207696428fa9ea76890ef3e07ea4c69b2c71d70a"
+  },
+  "odjazd/8": {
+   "plik": "odjazd_8.mp3",
+   "czas_s": 4.17,
+   "skrot": "77945cdf21976cd169502ab6f7b1973155be199c",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "1dcc1438f93276718734e4c2fab6b2f9fd8a315f"
+  },
+  "odjazd/9": {
+   "plik": "odjazd_9.mp3",
+   "czas_s": 6.76,
+   "skrot": "cefd0f2f25c8d8db9661082233a3ec3184548bdc",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    20,
+    120
+   ],
+   "plik_sha1": "731dc2fe5e754c0618c316c6f07faf6f7942187d"
+  },
+  "powrot/1": {
+   "plik": "powrot_1.mp3",
+   "czas_s": 4.73,
+   "skrot": "92a876b4119cc2f3d627cffbcb46660a4e657830",
+   "rms_db": -20.45,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "fa0b5dccca9ef53e4a44ca8307ab6e14f3ffc438"
+  },
+  "powrot/2": {
+   "plik": "powrot_2.mp3",
+   "czas_s": 3.02,
+   "skrot": "7039039a1ce31fedacbe2658f75eaa05470ff185",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    60,
+    130
+   ],
+   "plik_sha1": "c20b0ab367a7b4568ac98f707b1c593ab92a95bb"
+  },
+  "powrot/3": {
+   "plik": "powrot_3.mp3",
+   "czas_s": 3.92,
+   "skrot": "793391ff1cc18f0d14eb6df4de31ef555574f5d0",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "fe5508039f66c03e5d9d7a56ae90e5b516732df4"
+  },
+  "powrot/4": {
+   "plik": "powrot_4.mp3",
+   "czas_s": 4.35,
+   "skrot": "886415f0a641ebd3451946094ad1466187f2345a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "734d751a546a7127ad4b89e7b7104078b38d1b3c"
+  },
+  "powrot/5": {
+   "plik": "powrot_5.mp3",
+   "czas_s": 4.72,
+   "skrot": "058c190d77129de4e0a568f0448e37708300e38b",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "dbd887b4b81544c8e3deb811d2485ec79470333b"
+  },
+  "powrot/6": {
+   "plik": "powrot_6.mp3",
+   "czas_s": 7.38,
+   "skrot": "c981e1aa074c6ac287aaff4ad38fc8101ad20756",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "df2ae505dddf4a202ba2547e8efa0cfa50a76c0c"
+  },
+  "powrot/7": {
+   "plik": "powrot_7.mp3",
+   "czas_s": 4.61,
+   "skrot": "f3b9ea93b3a7fabcf9104289a6c5b9a014af1033",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "faad19b2dee68c087886f06868481978e44aa54b"
+  },
+  "powrot/8": {
+   "plik": "powrot_8.mp3",
+   "czas_s": 4.33,
+   "skrot": "e2edf1164c6f6ff70505e3621874759b0cbac8a4",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "2d255b195401b9441622e9e237f5f0713e258958"
+  },
+  "powrot/9": {
+   "plik": "powrot_9.mp3",
+   "czas_s": 5.75,
+   "skrot": "2ab4bb2740eeabecd09a3f681020c401337ca78a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "430debcde80e2c1470422cc4e3ae205a7ddca392"
+  },
+  "rzeka/1": {
+   "plik": "rzeka_1.mp3",
+   "czas_s": 3.05,
+   "skrot": "95af710a359290024874d09e75d0460843b09b2a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "941d1394dba8f767aebf94be414a0b9f2f58b36d"
+  },
+  "rzeka/2": {
+   "plik": "rzeka_2.mp3",
+   "czas_s": 7.95,
+   "skrot": "9ea939ee95823ea8b12e908d29ec53974f8097c0",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "181c848558a1a56e0ee85be9b9c9f311eaae7433"
+  },
+  "rzeka/3": {
+   "plik": "rzeka_3.mp3",
+   "czas_s": 5.73,
+   "skrot": "bed3a625417df3c2f80f67a15088c854b29941bd",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    30,
+    120
+   ],
+   "plik_sha1": "44fea5a0d6bdb54fd53bc1106f9d8d1de74015b5"
+  },
+  "rzeka/4": {
+   "plik": "rzeka_4.mp3",
+   "czas_s": 3.43,
+   "skrot": "f32924c9a081b1a2c2081af23a74b8e0cc37f49a",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "856efadb1da9be2fa61f1f8b81a35cbcf6562358"
+  },
+  "rzeka/5": {
+   "plik": "rzeka_5.mp3",
+   "czas_s": 7.52,
+   "skrot": "05a7cde52bbcbd1666b724653fdc8e4533537f8c",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    50,
+    120
+   ],
+   "plik_sha1": "e8ea9c8917244f61b2169fc05b0a4749fb6baad8"
+  },
+  "rzeka/6": {
+   "plik": "rzeka_6.mp3",
+   "czas_s": 5.34,
+   "skrot": "f5bf4eb8e3db08ee073e80d685e647da77247b56",
+   "rms_db": -20.43,
+   "cisza_ms": [
+    50,
+    120
+   ],
+   "plik_sha1": "011852a841a6a6408b036f06ee75788e8523af58"
+  },
+  "rzeka/7": {
+   "plik": "rzeka_7.mp3",
+   "czas_s": 2.38,
+   "skrot": "4d4f3d57668092db49456d5b5e3c400709738454",
+   "rms_db": -20.44,
+   "cisza_ms": [
+    60,
+    120
+   ],
+   "plik_sha1": "efaaef18fb5bcfa737a294fa82072371eaa1cd1a"
+  }
+ }
+}
