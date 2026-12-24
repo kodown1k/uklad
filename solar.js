@@ -6678,6 +6678,7 @@ function kinoNapisyPrecz(){
 }
 function kinoEnd(skipped){
   if(!kino.active || kino.konczy) return;
+  if(kino.paused) kinoGlosZwolnij();                                     // zanim pauza obudzi kontekst: inaczej wers odzywa się na chwilę
   kinoPauseSet(false);
   if(kino.lektor) kino.lektor.cisza(true);                               // „Pomiń” w środku zdania: głos gaśnie, zanim odtwarzacz go utnie
   if(kinoFilm().koniec !== 'czern'){ kinoDomknij(skipped); return; }

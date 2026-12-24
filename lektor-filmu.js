@@ -57,8 +57,11 @@
   // Limit liczący czas, w którym strona mogła obsłużyć odpowiedź. Budowa sceny blokuje wątek na sekundy, a zwykły
   // setTimeout stałby wtedy w kolejce przed odpowiedzią, która dawno przyszła. Dlatego odliczamy taktami: takt dłuższy
   // niż `maks` to blokada i liczy się jak `maks`, a po niej zostaje jeszcze co najmniej `maks` na zaległe zdarzenia.
-  function budzet(limit, minal) {
-    var zostalo = limit, maks = Math.max(2 * TAKT_MS, limit / 16), laski = LASKI, od = Date.now(), zegar = 0;
+  // `maks` jest wspólne dla całości i dla pierwszej próby: liczone z limitu każdej z nich dawałoby obu tyle samo długich
+  // taktów, więc przy dławionych zegarach (karta w tle) kończyłyby się razem i ponowienie nigdy by nie ruszyło.
+  function dlugiTakt(limit) { return Math.max(2 * TAKT_MS, limit / 16); }
+  function budzet(limit, maks, minal) {
+    var zostalo = limit, laski = LASKI, od = Date.now(), zegar = 0;
     function takt() {
       var teraz = Date.now(), d = Math.max(0, teraz - od);
       od = teraz;
@@ -68,7 +71,7 @@
     }
     function nastepny() { zegar = setTimeout(takt, Math.min(TAKT_MS, zostalo)); }
     nastepny();
-    return { zostalo: function () { return Math.max(0, zostalo); }, koniec: function () { clearTimeout(zegar); } };
+    return { maks: maks, zostalo: function () { return Math.max(0, zostalo); }, koniec: function () { clearTimeout(zegar); } };
   }
 
   // fetch dla GeologiaLektor.pobierzCzasy: ono pilnuje kolejności prób, a czas pierwszej (razem z odczytem treści) liczy
@@ -85,7 +88,7 @@
         });
         termin.then(null, function () { /* obsługuje wyścig; tu tylko bez nieobsłużonego odrzucenia */ });
         przerwij = stop;
-        if (pierwsza) b = budzet(calosc.zostalo() * UDZIAL_PIERWSZEJ, stop);
+        if (pierwsza) b = budzet(calosc.zostalo() * UDZIAL_PIERWSZEJ, calosc.maks, stop);
         pierwsza = false;
         var wyscig = function (p) { return Promise.race([p, termin]); };
         var gotowe = function () { if (b) b.koniec(); };
@@ -104,7 +107,7 @@
     return new Promise(function (ok, zle) {
       var limit = o.limitMs > 0 ? o.limitMs : LIMIT_MS, pobierane = null;
       var poTerminie = false;
-      var zegar = budzet(limit, function () {
+      var zegar = budzet(limit, dlugiTakt(limit), function () {
         poTerminie = true;
         if (pobierane) pobierane.przerwij();
         if (!o.zaladuj && !gotowy()) usunMartwy(SKRYPT);
