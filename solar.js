@@ -6334,7 +6334,7 @@ function placeBodiesAt(ms){
 
 // Etykiety błon dnia świetlnego to napisy w scenie: na starcie filmu i pod kartą końcową schowane wszystkie (etykieta
 // błony Voyagera 2 wchodziła w kadr tytułowy, a etykieta bohatera lądowała na tytule karty); w trakcie filmu etykietą
-// bohatera steruje co klatkę pętla filmu. Wracają po „Zostań w scenie".
+// bohatera steruje co klatkę hak `klatka`. Wracają po „Zostań w scenie".
 function kinoMembraneLabels(visible){
   probes.lightDay.forEach(m=>{ m.label.visible = visible; m.label.material.opacity = 1; });   // krycie z kinoLabelFade wraca do 1
 }
@@ -6476,49 +6476,13 @@ function kinoSlots(t){
 }
 
 const _kUp = new THREE.Vector3();
-function kinoLoop(now){
-  if(!kino.active) return;
-  kino.raf = requestAnimationFrame(kinoLoop);
-  if(kino.paused) return;                                              // pauza: kadr, zegar filmu i napisy stoją
-  const t = (now - kino.t0)/1000, T = Kino.total();
-  if(t >= T){ kinoEnd(false); return; }
-  // zegar filmu → sondy/membrana (updateProbes) i planety (Ziemia = środek membrany)
-  const clk = Kino.clockMs(t, kino.crossMs);
-  if(clk !== kino.lastClock){ kino.clockMs = clk; kino.lastClock = clk; placeBodiesAt(clk); updateProbes(); }
-  // kamera
-  const A = kinoAnchors(), p = Kino.pose(t, A);
-  camera.position.set(p.pos[0], p.pos[1], p.pos[2]);
-  controls.target.set(p.target[0], p.target[1], p.target[2]);
-  const dir = Kino._v.norm(Kino._v.sub(p.target, p.pos)), up = Kino.rotate([0,1,0], dir, p.roll);
-  camera.up.copy(_kUp.set(up[0], up[1], up[2]));
-  if(Math.abs(camera.fov - p.fov) > 1e-3){ camera.fov = p.fov; camera.updateProjectionMatrix(); }
-  camera.lookAt(controls.target);
-  // błysk przebicia
-  const tc = Kino.shotStart('granica') + Kino.crossFraction()*Kino.shotDur('granica');
-  const fl = Math.exp(-Math.pow((t - tc)/(t < tc ? 0.25 : 0.9), 2));
-  kino.ld.film.material.color.setScalar(1 + 7*fl + (t > tc ? 0.6 : 0));
-  document.getElementById('kFlash').style.opacity = (0.55*fl).toFixed(3);
-  kinoLabelFade(p, A, kino.pr, !(t > tc - 0.4 && t < tc + 5.6) && Kino.locate(t).shot.id !== 'echo');
-  // HUD: data i tempo czasu (od ujęcia „granica")
-  const L = Kino.locate(t), dEl = document.getElementById('kDate');
-  if(L.shot.id === 'granica' || L.shot.id === 'echo'){
-    const r = Kino.clockRate(t);
-    dEl.textContent = _kfmt(clk, true) + (r > 1.5 ? `  ·  czas ×${Kino.fmtInt(r)}` : '');
-    dEl.classList.add('show');
-  } else dEl.classList.remove('show');
-  document.getElementById('kProg').style.width = (100*t/T).toFixed(2) + '%';
-  document.getElementById('kFade').style.opacity = Math.max(1 - t/1.6, Math.max(0, (t - (T - 1.2))/1.2)).toFixed(3);
-  kinoSlots(t);
-  kinoAudioTick(t, tc);
-}
 
 function kinoStart(){                                                      // rozdzielnia: start bieżącego filmu
   if(!kino.ready) return;
-  const F = kinoFilm();
-  if(F.wlasnaPetla) F.start(); else kinoWspolnyStart(F);
+  kinoWspolnyStart(kinoFilm());
 }
 
-/* ---------- wspólna pętla filmów bez `wlasnaPetla` ----------
+/* ---------- wspólna pętla filmów sceny ----------
    start() hook włącza stan filmu przy każdym odtworzeniu, sprzataj() cofa dokładnie to; sterowanie, płótno i kamerę
    bierze i oddaje szkielet. */
 function kinoWspolnyStart(F){
@@ -6573,7 +6537,7 @@ function kinoHak(F, nazwa, t){
   }
 }
 
-function kinoKamera(p){                                                    // przechył jak w kinoLoop
+function kinoKamera(p){                                                    // przechył: góra kadru obrócona o roll wokół osi patrzenia
   camera.position.set(p.pos[0], p.pos[1], p.pos[2]);
   controls.target.set(p.target[0], p.target[1], p.target[2]);
   const dir = Kino._v.norm(Kino._v.sub(p.target, p.pos)), up = Kino.rotate([0,1,0], dir, p.roll);
@@ -6584,9 +6548,11 @@ function kinoKamera(p){                                                    // pr
 
 function kinoKlatka(F, t){
   const T = F.calosc();
-  const ms = kinoHak(F, 'zegar', t);
+  // zegar(t) → ms albo { ms, ziemia:false }: Ziemia obraca się wtedy zegarem rzeczywistym, a po orbicie idzie zegarem filmu
+  const z = kinoHak(F, 'zegar', t), ms = z && typeof z === 'object' ? z.ms : z;
   if(ms !== undefined && ms !== kino.lastClock){
-    kino.clockMs = kino.earthMs = kino.lastClock = ms;
+    kino.clockMs = kino.lastClock = ms;
+    if(!(z && z.ziemia === false)) kino.earthMs = ms;
     placeBodiesAt(ms); updateProbes();                                   // updateProbes bez warstwy sond nic nie robi
     if(F.warstwaRojow) rojeOdswiez();
   }
@@ -6670,33 +6636,6 @@ function kinoZdejmijCzern(){
   kino.czernRaf = requestAnimationFrame(krok);
 }
 
-function voyagerStart(){
-  const P = PROBES.find(p=>p.id===KINO_PROBE), e = probeEphem(P);
-  kino.crossMs = Date.parse(e.lightDay.geometric); kino.downMs = Date.parse(e.lightDay.downlink);
-  kino.mk = probes.byId[KINO_PROBE].mk;
-  kino.ld = probes.lightDay.find(m=>m.id===KINO_PROBE);
-  if(!kino.ld){ kino.ld = buildLightDayMembrane(P); probes.lightDay.push(kino.ld); }   // poza oknem ±1 rok — film i tak ją pokazuje
-  kino.pr = kinoProbeRadius();
-  if(!kino.saved) kino.saved = { min:controls.minDistance, max:controls.maxDistance, fov:camera.fov };
-  focused = null; focusedMoon = null; focusedShip = false; tween = null; if(tour) stopTour();
-  elInfo.classList.remove('show'); elBack.classList.remove('show');
-  controls.enabled = false; controls.minDistance = 0; controls.maxDistance = Infinity;
-  renderer.domElement.style.pointerEvents = 'none';
-  PROBES.forEach(p=>{ if(p.atBody && probes.byId[p.id]) probes.byId[p.id].mk.visible = false; });   // JWST siedziałby w Ziemi w zbliżeniu
-  kinoMembraneLabels(false);
-  kino.cues = kinoCues();
-  document.querySelectorAll('#kino .k-slot').forEach(s=>{ s._cue = null; s.classList.remove('show'); });
-  document.getElementById('kino').classList.remove('end', 'loading');
-  document.body.classList.add('kino-on', 'kino-run');
-  kino.active = true; kino.lastClock = NaN; kino.lastHour = -1;
-  rojeOdswiez();                                                         // warstwa rojów znika razem ze startem filmu, nie w następnym takcie
-  pasekOdswiez();
-  kinoPauseSet(false); kino.t0 = performance.now();
-  kinoWake();                                                            // kinoPauseSet(false) na nie-pauzie wychodzi wcześnie i nie budzi
-  if(kino.audio && kino.audio.on) kinoAudioStart();
-  cancelAnimationFrame(kino.raf); kino.raf = requestAnimationFrame(kinoLoop);
-}
-
 // Karta końcowa: tytuł i wiersze z `karta` filmu, między nagłówkiem a zdaniem o IP (przy każdym końcu od nowa)
 function kinoKartaWstaw(){
   const end = document.getElementById('kEnd'), h1 = end.querySelector('.k-h1'), ip = end.querySelector('.k-ip');
@@ -6724,7 +6663,7 @@ function kinoEnd(skipped){
 function kinoDomknij(skipped){
   const F = kinoFilm(), czern = F.koniec === 'czern';
   kino.active = false; kino.konczy = false; cancelAnimationFrame(kino.raf); kinoWake();
-  if(!F.wlasnaPetla) kino.earthMs = 0;
+  kino.earthMs = 0;
   placeBodiesAt(reality.clockMs); updateProbes();                       // z powrotem na „teraz" 1:1
   try{ F.sprzataj(); }catch(e){ console.error('kino sprzataj', e); }   // wyjątek haka nie może zatrzymać oddania sceny
   if(!czern){                                                           // przy czerni kamerę i sterowanie oddaje „Zostań w scenie”
@@ -6951,7 +6890,8 @@ const kinoWpis = FilmyRejestr.zAdresu(location.search);   // który film sceny s
 
 /* ---------- tabela haków filmów sceny i wspólny start ----------
    Każdy film sceny z filmy/rejestr.js ma tu wpis FILMY_SCENY['<id>'] (komplet pilnuje FilmyRejestr.sprawdzHaki).
-   Voyager i Mrugnięcie to przejściówki z własną pętlą: ich `buduj` przestawia scenę (skórka, etykiety, chmury). */
+   `buduj` tylko tworzy obiekty i materiały, scenę przestawia `start`, a cofa `sprzataj`. Filmy 1 i 2 celowo nie cofają
+   skórki Ziemi, etykiet i chmur (kinoScenaLekka): po „Zostań w scenie” widz zastaje scenę z filmu. */
 const FILMY_SCENY = {};
 function kinoFilm(){ return FILMY_SCENY[kino.film]; }
 // Film z pauzaWTle: przy otwartej zakładce Esc i spacja należą do niej. Rejestracja przy wczytaniu solar.js, więc przed
@@ -7017,22 +6957,71 @@ function kinoSondyGotowe(){
   if(!probes.active){ startProbes(); setToggle('tProbes', true); }
   return !!probes.byId[KINO_PROBE];
 }
-// film: Ziemia na żywo, etykiety i chmury wyłączone (przełączniki w panelu pokazują ten stan)
+// Niewidoczna bryła z materiałem filmu: renderer.compile obejmuje także niewidoczne, a materiał bez obiektu w scenie się nie kompiluje
+function kinoNosnik(geometria, material){
+  const n = new THREE.Mesh(geometria, material);
+  n.visible = false; n.raycast = function(){}; scene.add(n);
+}
+// materiał Żywej Ziemi i jej atmosfera powstają przed startem filmu, wygląd sceny bez zmian → ciało Ziemi
+function kinoZywaZiemia(){
+  const zb = bodies.find(b=>b.data.earth);
+  zb._realMat = zb._realMat || zb.mesh.material;                         // przy domyślnej skórce nikt go jeszcze nie zapisał
+  if(zb.mesh.material !== zb._liveMat){ setEarthLive(zb, true); setEarthLive(zb, false); }   // zostają materiał i niewidoczna atmosfera
+  kinoNosnik(zb.mesh.geometry, zb._liveMat);
+  return zb;
+}
+// `buduj` filmów 1 i 2: shadery sceny lekkiej; awaria skórki nie zatrzymuje filmu
+function kinoZiemiaBuduj(){
+  try{ const c = kinoZywaZiemia().data._clouds; if(c && c._fxMat) kinoNosnik(c.geometry, c._fxMat); }catch(e){ console.error('kino skin', e); }
+}
+// film: Ziemia na żywo, etykiety i chmury wyłączone (przełączniki w panelu pokazują ten stan); zostaje tak także po filmie
 function kinoScenaLekka(){
   try{ const ei = SKINS.earth.findIndex(s=>s.live); if(ei > 0) applySkin('earth', ei); }catch(e){ console.error('kino skin', e); }
   showLabels = false; labelLayer.style.display = 'none'; setToggle('tLabels', false);
   showClouds = false; { const ec = PLANETS.find(p=>p.earth); if(ec && ec._clouds) ec._clouds.visible = false; } setToggle('tClouds', false);
+}
+// start filmów 1 i 2: scena lekka, chwile z Horizons, marker i błona Voyagera 1, bez etykiet błon → efemeryda sondy
+function kinoSondyStart(){
+  kinoScenaLekka();
+  const P = PROBES.find(p=>p.id===KINO_PROBE), e = probeEphem(P);
+  kino.crossMs = Date.parse(e.lightDay.geometric); kino.downMs = Date.parse(e.lightDay.downlink);
+  kino.mk = probes.byId[KINO_PROBE].mk;
+  kino.ld = probes.lightDay.find(m=>m.id===KINO_PROBE);
+  if(!kino.ld){ kino.ld = buildLightDayMembrane(P); probes.lightDay.push(kino.ld); }   // poza oknem ±1 rok — film i tak ją pokazuje
+  PROBES.forEach(p=>{ if(p.atBody && probes.byId[p.id]) probes.byId[p.id].mk.visible = false; });   // JWST siedziałby w Ziemi w zbliżeniu
+  kinoMembraneLabels(false);
+  return e;
 }
 function kinoSondySprzataj(){
   kino.ld.film.material.color.setScalar(1); kinoMembraneLabels(false);   // karta końcowa: bez etykiet błon w kadrze
   PROBES.forEach(p=>{ if(p.atBody && probes.byId[p.id]) probes.byId[p.id].mk.visible = true; });
 }
 
+const voy = { A:null, p:null };                  // kotwice i poza bieżącej klatki filmu 1
+const voyPrzebicie = ()=>Kino.shotStart('granica') + Kino.crossFraction()*Kino.shotDur('granica');
 FILMY_SCENY['voyager'] = {
-  wlasnaPetla: true, koniec: 'scena',
+  koniec: 'scena',
   gotowy: kinoSondyGotowe,
-  buduj: kinoScenaLekka,
-  start: voyagerStart,
+  buduj: kinoZiemiaBuduj,
+  start(){ kinoSondyStart(); kino.pr = kinoProbeRadius(); kino.lastHour = -1; },
+  calosc: ()=>Kino.total(),
+  zegar: t=>({ ms:Kino.clockMs(t, kino.crossMs), ziemia:false }),
+  ujecie: t=>Kino.locate(t).shot.id,
+  poza(t){ voy.A = kinoAnchors(); voy.p = Kino.pose(t, voy.A); return voy.p; },   // po placeBodiesAt tej klatki: Ziemia = środek membrany
+  klatka(t){
+    // błysk przebicia
+    const tc = voyPrzebicie(), fl = Math.exp(-Math.pow((t - tc)/(t < tc ? 0.25 : 0.9), 2));
+    kino.ld.film.material.color.setScalar(1 + 7*fl + (t > tc ? 0.6 : 0));
+    document.getElementById('kFlash').style.opacity = (0.55*fl).toFixed(3);
+    kinoLabelFade(voy.p, voy.A, kino.pr, !(t > tc - 0.4 && t < tc + 5.6) && Kino.locate(t).shot.id !== 'echo');
+  },
+  napisy: kinoCues,
+  data(t){                                                               // data i tempo czasu od ujęcia „granica”
+    const id = Kino.locate(t).shot.id, r = Kino.clockRate(t);
+    if(id !== 'granica' && id !== 'echo') return null;
+    return _kfmt(kino.clockMs, true) + (r > 1.5 ? `  ·  czas ×${Kino.fmtInt(r)}` : '');
+  },
+  dzwiek: t=>kinoAudioTick(t, voyPrzebicie()),
   sprzataj: kinoSondySprzataj,
   zostan: ()=>kinoMembraneLabels(true),
   get karta(){ return { tytul:'Voyager 1', wiersze:[
@@ -7048,11 +7037,11 @@ FILMY_SCENY['voyager'] = {
    Oś czasu, zegar czoła światła, zmierzch per miasto i pozy kamery: mrugniecie.js (Mrug, testowane).
    Tu: miasta mrugające o zmierzchu (geo/edu-data.json), latarka w Warszawie, pociąg błysków na promieniu
    Ziemia→sonda w PRAWDZIWEJ skali (jednostka Morse'a = 0,22 s światła), kropka Ziemi zza sondy.
-   Wspólne z filmem 1: DOM #kino, napisy (kinoSlots), pauza, dźwięk, sprzątanie (kinoEnd → sprzataj → vgrCleanup).
+   Wspólne z filmem 1: pętla (kinoPetla), DOM #kino, napisy, pauza, dźwięk, start sond (kinoSondyStart), sprzątanie.
    ============================================================ */
 const VGR_PL = { lon:21.01, lat:52.23 };                       // Warszawa — latarka, którą śledzimy
 const vgr = { built:false, n:0, lon:null, sLat:null, cLat:null, pop:null, ph:null, names:null, pts:null, col:null,
-  hero:null, train:null, offs:null, dot:null, glint:null, K:null, Es:null, seq:Mrug.morseSeq('VGR'),
+  hero:null, train:null, offs:null, dot:null, glint:null, K:null, A:null, p:null, snd:null, Es:null, seq:Mrug.morseSeq('VGR'),
   arrMs:0, tCross:NaN, tPass:0, passed:false, lastFront:0, rE:1, pr:1, city:'' };
 const _vV = new THREE.Vector3();
 const _va = v => [v.x, v.y, v.z];
@@ -7100,7 +7089,7 @@ function vgrShow(on){
   if(!vgr.built) return;
   vgr.pts.visible = on; vgr.hero.visible = false; vgr.train.visible = false; vgr.dot.visible = false; vgr.glint.visible = false;
 }
-function vgrCleanup(){ vgrShow(false); vgrDark(false); kino.earthMs = 0; }
+function vgrCleanup(){ vgrShow(false); vgrDark(false); }            // zegar Ziemi (kino.earthMs) oddaje szkielet
 // V · Kropka: ciemne niebo jak na „Pale Blue Dot" — chowa linie orbit/torów i błonę, potem przywraca dokładnie te same
 function vgrDark(on){
   if(on === !!vgr.hidden) return;
@@ -7172,21 +7161,9 @@ function vgrCities(t, clk, on){
   vgr.col.needsUpdate = true; vgr.city = name;
 }
 
-function vgrLoop(now){
-  if(!kino.active) return;
-  kino.raf = requestAnimationFrame(vgrLoop);
-  if(kino.paused) return;
-  const t = (now - kino.t0)/1000, T = Mrug.total(), K = vgr.K;
-  if(t >= T){ kinoEnd(false); return; }
-  const clk = Mrug.clockMs(t, K);
-  if(clk !== kino.lastClock){ kino.clockMs = clk; kino.earthMs = clk; kino.lastClock = clk; placeBodiesAt(clk); updateProbes(); }
-  const A = vgrAnchors(), p = Mrug.pose(t, A, K);
-  camera.position.set(p.pos[0], p.pos[1], p.pos[2]);
-  controls.target.set(p.target[0], p.target[1], p.target[2]);
-  const dir = Kino._v.norm(Kino._v.sub(p.target, p.pos)), up = Kino.rotate([0,1,0], dir, p.roll);
-  camera.up.copy(_kUp.set(up[0], up[1], up[2]));
-  if(Math.abs(camera.fov - p.fov) > 1e-3){ camera.fov = p.fov; camera.updateProjectionMatrix(); }
-  camera.lookAt(controls.target);
+// Klatka filmu 2 na ustawionej już kamerze; vgr.A i vgr.p = kotwice i poza tej klatki (hak `poza`)
+function vgrKlatka(t){
+  const K = vgr.K, A = vgr.A, clk = kino.clockMs, now = kino.t0 + t*1000;
   const L = Mrug.locate(t), id = L.shot.id;
   let gate = 0, flash = 0;
   // I–II: miasta o zmierzchu; II: latarka w Warszawie (Morse w czasie rzeczywistym)
@@ -7219,7 +7196,7 @@ function vgrLoop(now){
   kino.ld.film.material.color.setScalar(1 + 5*fl); flash = Math.max(flash, 0.45*fl);
   // etykieta błony: okno tytułu „Doleciało" i „kropki” + reguła wspólna z filmem 1 (gaśnie przy modelu sondy — w pościgu
   // leżała na czaszy od 42,3 s, a po tytule stała przy sondzie do końca przylotu)
-  kinoLabelFade(p, A, vgr.pr, id !== 'kropka' && !(t > Mrug.shotStart('przylot') - 1 && t < tp + 5.4));
+  kinoLabelFade(vgr.p, A, vgr.pr, id !== 'kropka' && !(t > Mrug.shotStart('przylot') - 1 && t < tp + 5.4));
   // V: kropka Ziemi zza sondy mruga V-G-R (światło sprzed doby); ciemne niebo od połowy odjazdu
   vgr.dot.visible = id === 'kropka';
   vgrDark(id === 'kropka' && L.f > 0.22);
@@ -7229,15 +7206,7 @@ function vgrLoop(now){
     if(on && L.f > 0.5) gate = 0.045;
   }
   document.getElementById('kFlash').style.opacity = flash.toFixed(3);
-  // HUD: data + tempo czasu
-  const r = Mrug.clockRate(t, K), dEl = document.getElementById('kDate');
-  dEl.textContent = _kfmt(clk, true) + (r > 1.5 ? `  ·  czas ×${Kino.fmtInt(r)}` : '  ·  czas ×1');
-  dEl.classList.add('show');
-  document.getElementById('kProg').style.width = (100*t/T).toFixed(2) + '%';
-  document.getElementById('kFade').style.opacity = Math.max(1 - t/1.6, Math.max(0, (t - (T - 1.2))/1.2)).toFixed(3);
-  kinoSlots(t);
   vgr.snd = { gate, open: vgrAudioOpen(L) };                         // stan dźwięku klatki (nagranie wideo: scripts/video-kino.mjs)
-  vgrAudioTick(L, gate);
 }
 
 function vgrBell(){
@@ -7248,24 +7217,19 @@ function vgrAudioOpen(L){                                          // filtr otwi
   return { zmierzch:300, nadawanie:520, poscig:900, przylot:650, kropka:420 }[L.shot.id] +
          (L.shot.id === 'poscig' ? 1300*Math.sin(Math.PI*L.f) : 0);
 }
-function vgrAudioTick(L, gate){
-  const A = kino.audio; if(!A || !A.live) return;
-  const ctx = A.ctx;
-  A.lp.frequency.setTargetAtTime(vgrAudioOpen(L), ctx.currentTime, 0.35);
+function vgrAudioTick(snd){                                         // hak `dzwiek`: tylko przy grającym podkładzie
+  const A = kino.audio, ctx = A.ctx;
+  A.lp.frequency.setTargetAtTime(snd.open, ctx.currentTime, 0.35);
   if(A.vgrBeepFor !== A.oscs){                                      // ton Morse'a (bramkowany), na nowo po każdym starcie dźwięku
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 660; g.gain.value = 0;
     o.connect(g); g.connect(A.out); o.start(); A.oscs.push(o); A.vgrBeep = g; A.vgrBeepFor = A.oscs;
   }
-  A.vgrBeep.gain.setTargetAtTime(gate, ctx.currentTime, 0.006);
+  A.vgrBeep.gain.setTargetAtTime(snd.gate, ctx.currentTime, 0.006);
 }
 
-function vgrStart(){
-  if(!vgr.built) return;
-  const P = PROBES.find(p=>p.id===KINO_PROBE), e = probeEphem(P);
-  kino.crossMs = Date.parse(e.lightDay.geometric); kino.downMs = Date.parse(e.lightDay.downlink);
-  kino.mk = probes.byId[KINO_PROBE].mk;
-  kino.ld = probes.lightDay.find(m=>m.id===KINO_PROBE);
-  if(!kino.ld){ kino.ld = buildLightDayMembrane(P); probes.lightDay.push(kino.ld); }
+// hak `start`: scena wspólna z filmem 1, potem kotwice czasu i miejsca mrugnięcia
+function vgrKotwice(){
+  const e = kinoSondyStart();
   // kotwice: Warszawa nadaje chwilę po zachodzie (Słońce 3° pod horyzontem); czoło leci od Ziemi z chwili nadania
   const sendMs = Mrug.sendTime(VGR_PL.lon, VGR_PL.lat, Date.UTC(2026, 10, 17, 12), -3);
   const earthEl = Ephemeris.REAL_PLANETS.find(x=>x.id==='earth');
@@ -7278,36 +7242,29 @@ function vgrStart(){
   vgr.pr = kinoProbeRadius();
   vgr.K = { startMs: Date.UTC(2026, 10, 17, 6, 30), sendMs, D, c, rE: vgr.rE, dEnd: 0.4 };
   vgr.arrMs = arr; vgr.tCross = Mrug.tAtClock(kino.crossMs, vgr.K); vgr.tPass = Mrug.tPass(vgr.K); vgr.passed = false;
-  if(!kino.saved) kino.saved = { min:controls.minDistance, max:controls.maxDistance, fov:camera.fov };
-  focused = null; focusedMoon = null; focusedShip = false; tween = null; if(tour) stopTour();
-  elInfo.classList.remove('show'); elBack.classList.remove('show');
-  controls.enabled = false; controls.minDistance = 0; controls.maxDistance = Infinity;
-  renderer.domElement.style.pointerEvents = 'none';
-  PROBES.forEach(p=>{ if(p.atBody && probes.byId[p.id]) probes.byId[p.id].mk.visible = false; });
-  kinoMembraneLabels(false);
   vgrShow(true);
-  kino.cues = vgrCues();
-  document.querySelectorAll('#kino .k-slot').forEach(s=>{ s._cue = null; s.classList.remove('show'); });
-  document.getElementById('kino').classList.remove('end', 'loading');
-  document.body.classList.add('kino-on', 'kino-run');
-  kino.active = true; kino.lastClock = NaN;
-  rojeOdswiez();                                                         // jak w kinoStart
-  pasekOdswiez();
-  kinoPauseSet(false); kino.t0 = performance.now();
-  kinoWake();                                                            // kinoPauseSet(false) na nie-pauzie wychodzi wcześnie i nie budzi
-  if(kino.audio && kino.audio.on) kinoAudioStart();
-  cancelAnimationFrame(kino.raf); kino.raf = requestAnimationFrame(vgrLoop);
 }
 
 FILMY_SCENY['mrugniecie'] = {
-  wlasnaPetla: true, koniec: 'scena',
+  koniec: 'scena',
   wczytaj(){
     window.__vgr = vgr;
     fetch('geo/edu-data.json?v='+APP_VER).then(r=>r.json()).then(vgrBuild).catch(err=>console.error('mrugniecie: edu-data', err));
   },
   gotowy: ()=>vgr.built && kinoSondyGotowe(),
-  buduj(){ kinoScenaLekka(); vgr.pts.visible = true; },   // punkty miast widoczne przed kompilacją shaderów
-  start: vgrStart,
+  buduj: kinoZiemiaBuduj,
+  start: vgrKotwice,
+  calosc: ()=>Mrug.total(),
+  zegar: t=>Mrug.clockMs(t, vgr.K),
+  ujecie: t=>Mrug.locate(t).shot.id,
+  poza(t){ vgr.A = vgrAnchors(); vgr.p = Mrug.pose(t, vgr.A, vgr.K); return vgr.p; },   // po placeBodiesAt tej klatki
+  klatka: vgrKlatka,
+  napisy: vgrCues,
+  data(t){
+    const r = Mrug.clockRate(t, vgr.K);
+    return _kfmt(kino.clockMs, true) + (r > 1.5 ? `  ·  czas ×${Kino.fmtInt(r)}` : '  ·  czas ×1');
+  },
+  dzwiek: ()=>vgrAudioTick(vgr.snd),
   sprzataj(){ vgrCleanup(); kinoSondySprzataj(); },
   zostan: ()=>kinoMembraneLabels(true),
   get karta(){ return { tytul:'Mrugnięcie', wiersze:[
@@ -7696,11 +7653,7 @@ function ursZiemiaOrbita(){                                         // linie pla
 
 // Obiekty i materiały filmu, ukryte: renderer.compile obejmuje także niewidoczne, więc shadery nie powstają w środku filmu
 function ursBuduj(){
-  const zb = bodies.find(b=>b.data.earth);
-  zb._realMat = zb._realMat || zb.mesh.material;                   // jak w ursSkala
-  if(zb.mesh.material !== zb._liveMat){ setEarthLive(zb, true); setEarthLive(zb, false); }   // zostają materiał i niewidoczna atmosfera
-  const nosnik = new THREE.Mesh(zb.mesh.geometry, zb._liveMat);     // materiał bez obiektu w scenie się nie kompiluje
-  nosnik.visible = false; nosnik.raycast = function(){}; scene.add(nosnik);
+  const zb = kinoZywaZiemia();
   ursPunkty({ punkty:0, kropka:0 });
   if(!urs.warszawa){ urs.warszawa = ursNapis('#ffe2b0', zb.mesh); urs.gwiazdy = ursNapis('#bcd0ff', scene); }
   ursPyl([0, 0, 0], 0, true);

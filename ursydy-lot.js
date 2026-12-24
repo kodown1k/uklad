@@ -327,7 +327,7 @@
   function katUstawien(a, b) { return 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) / DEG; }
   function osPatrzenia(q) { return [-2 * (q[1] * q[3] + q[0] * q[2]), -2 * (q[2] * q[3] - q[0] * q[1]), -(1 - 2 * (q[1] * q[1] + q[2] * q[2]))]; }
   function goraKadru(q) { return [2 * (q[1] * q[2] - q[0] * q[3]), 1 - 2 * (q[1] * q[1] + q[3] * q[3]), 2 * (q[2] * q[3] + q[0] * q[1])]; }
-  // Przechył `roll` (jak w kinoLoop: góra = [0, 1, 0] obrócone o roll wokół osi patrzenia), który daje górę kadru `y`.
+  // Przechył `roll` (jak w kinoKamera w solar.js: góra = [0, 1, 0] obrócone o roll wokół osi patrzenia), który daje górę kadru `y`.
   function przechyl(l, y) {
     var g = V.sub([0, 1, 0], V.mul(l, l[1]));
     return Math.atan2(V.dot(y, V.cross(l, g)), V.dot(y, g));

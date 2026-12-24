@@ -36,26 +36,24 @@
     }));
   }
 
-  // Haki filmu sceny (wpis FILMY_SCENY w solar.js): zawsze wymagane, pętli (bez `wlasnaPetla`) i nieobowiązkowe.
-  var HAKI_ZAWSZE = ['gotowy', 'buduj', 'start', 'sprzataj', 'zostan'];
-  var HAKI_PETLI = ['calosc', 'zegar', 'ujecie', 'poza', 'klatka', 'napisy'];
+  // Haki filmu sceny (wpis FILMY_SCENY w solar.js): wymagane (życie filmu i pętla) i nieobowiązkowe.
+  var HAKI = ['gotowy', 'buduj', 'start', 'sprzataj', 'zostan', 'calosc', 'zegar', 'ujecie', 'poza', 'klatka', 'napisy'];
   var HAKI_OPCJE = ['wczytaj', 'data', 'dzwiek'];
-  var POLA = ['karta', 'koniec', 'wlasnaPetla', 'warstwaRojow', 'pauzaWTle', 'lektor'];
+  var POLA = ['karta', 'koniec', 'warstwaRojow', 'pauzaWTle', 'lektor'];
   var KONCE = ['scena', 'czern'];
 
   // → lista braków i błędów wpisu (pusta = komplet)
   function sprawdzHaki(id, h) {
     var bledy = [], blad = function (t) { bledy.push('film „' + id + '”: ' + t); };
     if (!h || typeof h !== 'object') { blad('nie ma wpisu z hakami'); return bledy; }
-    var wymagane = h.wlasnaPetla === true ? HAKI_ZAWSZE : HAKI_ZAWSZE.concat(HAKI_PETLI);
-    wymagane.forEach(function (n) { if (typeof h[n] !== 'function') blad('brak haka „' + n + '” (funkcja)'); });
-    HAKI_PETLI.concat(HAKI_OPCJE).forEach(function (n) {
-      if (wymagane.indexOf(n) < 0 && n in h && typeof h[n] !== 'function') blad('hak „' + n + '” nie jest funkcją');
+    HAKI.forEach(function (n) { if (typeof h[n] !== 'function') blad('brak haka „' + n + '” (funkcja)'); });
+    HAKI_OPCJE.forEach(function (n) {
+      if (n in h && typeof h[n] !== 'function') blad('hak „' + n + '” nie jest funkcją');
     });
     if (!h.karta || typeof h.karta !== 'object') blad('brak obiektu „karta”');
     if (KONCE.indexOf(h.koniec) < 0) blad('„koniec” musi być jednym z: ' + KONCE.join(', ') + ' (jest: ' + h.koniec + ')');
     Object.keys(h).forEach(function (k) {
-      if (HAKI_ZAWSZE.concat(HAKI_PETLI, HAKI_OPCJE, POLA).indexOf(k) < 0) blad('nieznany klucz „' + k + '”');
+      if (HAKI.concat(HAKI_OPCJE, POLA).indexOf(k) < 0) blad('nieznany klucz „' + k + '”');
     });
     return bledy;
   }
