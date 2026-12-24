@@ -621,8 +621,12 @@
      wysokości okna; nad nocną Ziemią (światła miast) podkład mocniejszy. */
   #kino[data-film="ursydy-lot"] .k-line{width:min(92vw,60ch);margin:0 auto;padding:0;text-wrap:balance}
   #kino[data-film="ursydy-lot"] .k-line::before{width:min(100vw,calc(100% + 40ch))}
-  #kino[data-film="ursydy-lot"]:is([data-ujecie="noc"],[data-ujecie="powrot"]) .k-line::before{
+  #kino[data-film="ursydy-lot"]:is([data-ujecie="noc"],[data-ujecie="odjazd"],[data-ujecie="powrot"]) .k-line::before{
     background:radial-gradient(closest-side,rgba(1,5,11,.8),rgba(1,5,11,.6) 60%,transparent)}
+  /* W oknie szerszym niż 2,39:1 górny pas ma wysokość 0 i data wychodziła za krawędź: co najmniej 16 px od góry, a przyciski
+     (rząd 16–46 px) niżej, żeby na nią nie weszły. Przy zwykłym pasie oba przesunięcia wynoszą 0. */
+  #kino[data-film="ursydy-lot"] .k-date{line-height:1.3;position:relative;top:max(0px,calc(18px + .65em - var(--kbar)/2))}
+  #kino[data-film="ursydy-lot"] .k-ctl{top:calc(max(var(--kbar),32px) + 12px)}
   @media (orientation: landscape){ #kino[data-film="ursydy-lot"] .k-line{font-size:clamp(15px,2.36vh,40px)} }
   #kino .k-counter{top:calc(var(--kbar) + 9vh);left:5vw;right:auto;text-align:left;padding:0}
   #kino .k-big{font-family:"IBM Plex Mono",monospace;font-size:clamp(34px,6vw,84px);font-weight:300;color:#dff6ff}

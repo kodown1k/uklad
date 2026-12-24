@@ -557,7 +557,8 @@ function buildEarthLiveMaterial(){
     uniforms:{
       dayTex:{value:day}, nightTex:{value:night}, specTex:{value:spec}, bumpTex:{value:bump},
       sunDir:{value:new THREE.Vector3(1,0,0)}, relief:{value:0}, uTime:{value:0}, uApproach:{value:0},
-      uZorza:{value:1}, uBiolum:{value:1}             // siła zorzy i świecenia oceanu; film „Ursydy” je przygasza (ursSkala)
+      uZorza:{value:1}, uBiolum:{value:1},            // siła zorzy i świecenia oceanu; film „Ursydy” je przygasza (ursSkala)
+      uZorzaTempo:{value:1}                           // tempo zorzy; film je zwalnia
     },
     vertexShader:`
       #include <common>
@@ -574,7 +575,7 @@ function buildEarthLiveMaterial(){
       #include <common>
       #include <logdepthbuf_pars_fragment>
       uniform sampler2D dayTex, nightTex, specTex, bumpTex; uniform vec3 sunDir;
-      uniform float relief, uTime, uApproach, uZorza, uBiolum;
+      uniform float relief, uTime, uApproach, uZorza, uBiolum, uZorzaTempo;
       varying vec2 vUv; varying vec3 vNormalW; varying vec3 vPosW;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -610,8 +611,9 @@ function buildEarthLiveMaterial(){
         float night = smoothstep(0.18, -0.28, lambert);
         // Zorza polarna — owal ~60-75° szer., migotanie, mocniej po stronie nocnej
         float oval = smoothstep(0.62, 0.74, lat) * (1.0 - smoothstep(0.88, 0.99, lat));
-        float shimmer = 0.5 + 0.5*sin(uTime*1.7 + vUv.x*30.0 + fbm(vec2(vUv.x*8.0, uTime*0.4))*7.0);
-        vec3 auroraCol = mix(vec3(0.2,1.0,0.55), vec3(0.5,0.3,1.0), 0.5+0.5*sin(uTime*0.6 + vUv.x*6.0)) * uZorza;
+        float tz = uTime*uZorzaTempo;
+        float shimmer = 0.5 + 0.5*sin(tz*1.7 + vUv.x*30.0 + fbm(vec2(vUv.x*8.0, tz*0.4))*7.0);
+        vec3 auroraCol = mix(vec3(0.2,1.0,0.55), vec3(0.5,0.3,1.0), 0.5+0.5*sin(tz*0.6 + vUv.x*6.0)) * uZorza;
         col += auroraCol * oval * shimmer * (0.3 + 0.7*night) * smoothstep(0.0, 0.25, uApproach) * 1.1;
         // Bioluminescencja oceanów — maska oceanu × noc × płynące smugi
         float bloom = fbm(vUv*vec2(14.0,7.0) + vec2(uTime*0.05, -uTime*0.03));
@@ -6799,7 +6801,15 @@ function kinoUruchom(wpis){
   if(F.wczytaj) F.wczytaj();
   const czekaj = ()=>{
     if(!F.gotowy()){ setTimeout(czekaj, 120); return; }
-    F.buduj();
+    try{ F.buduj(); }                                                    // wyjątek nie zostawia czarnego ekranu
+    catch(e){
+      console.error('kino buduj', e);
+      kino.naEkranie = false;
+      document.getElementById('kino').classList.remove('loading');
+      document.body.classList.remove('kino-on', 'kino-run');
+      pasekOdswiez();
+      return;
+    }
     // shadery skompilowane za ekranem wczytywania — bez tego pierwsze odtworzenie przycinało przy najeździe na Ziemię
     try{ renderer.compile(scene, camera); }catch(e){ console.error('kino compile', e); }
     kino.ready = true; kinoStart();
@@ -7125,7 +7135,7 @@ const URS_SKALA_SLONCA = 0.25;                   // Słońce w filmie: 2,25 j. z
 const URS_ASTERYZM = 'Mała Niedźwiedzica';
 // Długa oś bryły (układ sceny). Dobrana pod kadr na końcu dolotu: widać oba płaty, a sierp ma 2–12% tarczy.
 const URS_BRYLA_OS = [-0.06, 0.96, 0.28];
-const URS_PYL_PROMIEN = 0.002, URS_PYL_MAKS_PX = 14;   // promień ziarna pyłu [j.] i jego największa średnica [px]
+const URS_PYL_PROMIEN = 0.002;                   // promień ziarna pyłu [j.]; największa średnica [px]: USTAWIENIA.pylMaksPx
 const urs = {
   stan:null,                                     // rozmiary sprzed filmu; null = skala sceny
   asteryzm:null,                                 // stan przełącznika asteryzmów sprzed filmu
@@ -7158,11 +7168,12 @@ function ursSkala(wl){
     sun.scale.setScalar(URS_SKALA_SLONCA);
     zb.mesh.material.uniforms.uZorza.value = UrsydyLot.USTAWIENIA.zorza;
     zb.mesh.material.uniforms.uBiolum.value = UrsydyLot.USTAWIENIA.biolum;
+    zb.mesh.material.uniforms.uZorzaTempo.value = UrsydyLot.USTAWIENIA.zorzaTempo;
     updateMoonOrbits();
   } else {
     if(!urs.stan) return;
     ursPrzywrocPromienie();
-    if(zb._liveMat){ zb._liveMat.uniforms.uZorza.value = 1; zb._liveMat.uniforms.uBiolum.value = 1; }
+    if(zb._liveMat){ ['uZorza', 'uBiolum', 'uZorzaTempo'].forEach(k=>{ zb._liveMat.uniforms[k].value = 1; }); }
     applyTrueScale(urs.stan.trueScale);                          // siatki, księżyce i Słońce
     const sk = SKINS.earth[currentSkinIdx('earth')];
     if(!(sk && sk.live)) setEarthLive(zb, false);                // bez applySkin: film niczego nie zapisuje
@@ -7171,13 +7182,24 @@ function ursSkala(wl){
 }
 function ursPrzywrocPromienie(){ bodies.forEach((b,i)=>{ b.data.radius = urs.stan.promienie[i]; }); }
 
+// Punkt okrągły zamiast kwadratu: `krycie` = wyrażenie GLSL od r (0 w środku, 0,5 na brzegu). `przed` = dodatek do shadera wierzchołków.
+function ursOkragle(mat, klucz, krycie, przed){
+  mat.onBeforeCompile = sh => {
+    if(przed) przed(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>',
+      `#include <color_fragment>\nfloat r = length(gl_PointCoord - 0.5);\nif(r > 0.5) discard;\ndiffuseColor.a *= ${krycie};`);
+  };
+  mat.customProgramCacheKey = () => klucz;
+}
+
 /* Planety i Ziemia widoczne z daleka: punkty o stałym rozmiarze na ekranie. Test głębi zostaje, więc tarcza planety
    z bliska zasłania swój punkt. Pozycje z `body.group` przy każdym wywołaniu (zegar filmu rusza planetami). */
-function ursChmura(ciala, px){
+function ursChmura(ciala, px, kolor = 0xffffff){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ciala.length*3), 3));
-  const o = new THREE.Points(g, new THREE.PointsMaterial({ color:0xffffff, size:px, sizeAttenuation:false,
+  const o = new THREE.Points(g, new THREE.PointsMaterial({ color:kolor, size:px, sizeAttenuation:false,
     transparent:true, depthWrite:false }));
+  ursOkragle(o.material, 'ursPunkt', '1.0 - smoothstep(0.38, 0.5, r)');
   o.frustumCulled = false; o.visible = false; o.raycast = function(){};
   o.userData.ciala = ciala;
   scene.add(o);
@@ -7195,7 +7217,7 @@ function ursPunkty(st){
   if(!urs.punktZiemi){
     if(!st) return;
     urs.punktyPlanet = ursChmura(bodies.filter(b=>!b.data.earth), UrsydyLot.USTAWIENIA.punktPlanetPx);
-    urs.punktZiemi = ursChmura(bodies.filter(b=>b.data.earth), UrsydyLot.USTAWIENIA.punktZiemiPx);
+    urs.punktZiemi = ursChmura(bodies.filter(b=>b.data.earth), UrsydyLot.USTAWIENIA.punktZiemiPx, UrsydyLot.USTAWIENIA.punktZiemiKolor);
   }
   ursPunktyKrycie(urs.punktyPlanet, st ? st.punkty : 0);
   ursPunktyKrycie(urs.punktZiemi, st ? st.kropka : 0);
@@ -7208,7 +7230,7 @@ function ursNapis(kolor, rodzic){
   rodzic.add(s);
   return s;
 }
-function ursNapisKrycie(s, tekst, krycie, miejsce){
+function ursNapisKrycie(s, tekst, krycie, miejsce, razy = 1){
   s.visible = krycie > 0;
   s.material.opacity = krycie;
   if(!s.visible) return;
@@ -7216,7 +7238,7 @@ function ursNapisKrycie(s, tekst, krycie, miejsce){
   s.position.copy(s.parent.localToWorld(miejsce.clone()));
   rojeNapisz(s, [tekst]);
   s.position.copy(miejsce);
-  s.scale.divideScalar(s.parent.getWorldScale(new THREE.Vector3()).x);   // skala rodzica mnoży rozmiar sprite'a
+  s.scale.multiplyScalar(razy/s.parent.getWorldScale(new THREE.Vector3()).x);   // skala rodzica mnoży rozmiar sprite'a
 }
 function ursAsteryzm(){
   if(!urs.asteryzm){ urs.asteryzm = { on: asterism.on }; showAsterisms(true); }
@@ -7233,7 +7255,7 @@ function ursNapisy(st){
   if(!urs.warszawa){ urs.warszawa = ursNapis('#ffe2b0', zb.mesh); urs.gwiazdy = ursNapis('#bcd0ff', scene); }
   ursAsteryzm();
   zb.mesh.updateWorldMatrix(true, false);
-  ursNapisKrycie(urs.warszawa, 'Warszawa', st.warszawa, lonlatToLocal(UrsydyLot.WARSZAWA.lon, UrsydyLot.WARSZAWA.lat, zb.mesh.geometry.parameters.radius));
+  ursNapisKrycie(urs.warszawa, 'Warszawa', st.warszawa, lonlatToLocal(UrsydyLot.WARSZAWA.lon, UrsydyLot.WARSZAWA.lat, zb.mesh.geometry.parameters.radius), UrsydyLot.USTAWIENIA.warszawaRazy);
   const it = asterism.byName.get(URS_ASTERYZM);                    // przed pobraniem zbioru nie ma gdzie stanąć
   ursNapisKrycie(urs.gwiazdy, URS_ASTERYZM, it ? st.niedzwiedzica : 0, it && it.labelPos);
 }
@@ -7241,6 +7263,8 @@ function ursNapisy(st){
 function ursZwolnij(o){ scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
 
 /* Pył przy kamerze: ziarna z UrsydyLot.pylWokol. Obiekt stoi w pozycji kamery `pos`, więc w buforze są małe liczby.
+   `ile` 0–1 = jaka część ziaren (w kolejności z ursPylUloz) już jest; ostatnie z nich wchodzi kryciem.
+   `srodek` = środek sześcianu pyłu, gdy kamera zostawia go za sobą (UrsydyLot.pylSrodek).
    Krycie 0 chowa, `pos` = null sprząta. `buduj` = true tworzy obiekt także przy kryciu 0 (hak `buduj` filmu, przed
    `renderer.compile`), żeby nie powstawał w pierwszej widocznej klatce. */
 function ursPylBuduj(){
@@ -7251,23 +7275,27 @@ function ursPylBuduj(){
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n*3), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n*4).fill(1), 4));
   const mat = new THREE.PointsMaterial({ color:0xcfe8d6, vertexColors:true, transparent:true, depthWrite:false });
-  const maks = { value:URS_PYL_MAKS_PX };
-  // PointsMaterial nie ma górnej granicy rozmiaru, a ziarno tuż przed kamerą miałoby setki pikseli. Ziarno jest okrągłe.
-  mat.onBeforeCompile = sh => {
+  const maks = { value:UrsydyLot.USTAWIENIA.pylMaksPx };
+  // PointsMaterial nie ma górnej granicy rozmiaru, a ziarno tuż przed kamerą miałoby setki pikseli. Brzeg ziarna jest miękki.
+  ursOkragle(mat, 'ursPyl', '1.0 - smoothstep(0.15, 0.5, r)', sh => {
     sh.uniforms.uMaksPx = maks;
     sh.vertexShader = 'uniform float uMaksPx;\n' + sh.vertexShader.replace('#include <logdepthbuf_vertex>',
       'gl_PointSize = min(gl_PointSize, uMaksPx);\n#include <logdepthbuf_vertex>');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\nif(length(gl_PointCoord - 0.5) > 0.5) discard;');
-  };
-  mat.customProgramCacheKey = () => 'ursPyl';
+  });
   const o = new THREE.Points(g, mat);
   o.frustumCulled = false; o.raycast = function(){};
-  o.userData = { ziarna, dane, maks };
+  o.userData = { ziarna, zrodlo:ziarna, dane, maks };
   scene.add(o);
   return o;
 }
-function ursPyl(pos, krycie, buduj){
+// Kolejność pojawiania się ziaren zależy od osi i proporcji okna, więc liczy się przy ich zmianie, nie co klatkę
+function ursPylUloz(){
+  const d = urs.pyl && urs.pyl.userData;
+  if(!d || (d.os === urs.os && d.K === urs.K)) return;
+  d.os = urs.os; d.K = urs.K;
+  d.ziarna = UrsydyLot.pylKolejnosc(urs.os, urs.K, d.zrodlo);
+}
+function ursPyl(pos, krycie, buduj, ile = 1, srodek = pos){
   if(!pos){ if(urs.pyl){ ursZwolnij(urs.pyl); urs.pyl = null; } return; }
   if(!urs.pyl){ if(!(krycie > 0) && !buduj) return; urs.pyl = ursPylBuduj(); }
   const o = urs.pyl;
@@ -7275,16 +7303,19 @@ function ursPyl(pos, krycie, buduj){
   if(!o.visible) return;
   o.position.fromArray(pos);
   const { ziarna, dane, maks } = o.userData, a = o.geometry.attributes.position, kol = o.geometry.attributes.color;
-  UrsydyLot.pylWokol(pos, UrsydyLot.PYL.bok, ziarna, dane);
-  for(let i=0; i<UrsydyLot.PYL.n; i++){ a.setXYZ(i, dane[4*i], dane[4*i+1], dane[4*i+2]); kol.setW(i, dane[4*i+3]); }
+  UrsydyLot.pylWokol(pos, UrsydyLot.PYL.bok, ziarna, dane, srodek);
+  const widac = ile*UrsydyLot.PYL.n, n = Math.min(UrsydyLot.PYL.n, Math.ceil(widac));
+  for(let i=0; i<n; i++){ a.setXYZ(i, dane[4*i], dane[4*i+1], dane[4*i+2]); kol.setW(i, dane[4*i+3]*Math.min(1, widac - i)); }
+  o.geometry.setDrawRange(0, n);
   a.needsUpdate = kol.needsUpdate = true;
   o.material.opacity = krycie;
   // rozmiar na ekranie w PointsMaterial nie zależy od pola widzenia, więc przeliczamy je tutaj
   o.material.size = 2*URS_PYL_PROMIEN / Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-  maks.value = URS_PYL_MAKS_PX*renderer.getPixelRatio();
+  maks.value = UrsydyLot.USTAWIENIA.pylMaksPx*renderer.getPixelRatio();
 }
 
-/* Jądro komety: ciemna bryła o dwóch płatach w K.jadro. Krycie 0 chowa, null sprząta, `buduj` jak w ursPyl. */
+/* Jądro komety: ciemna bryła o dwóch płatach w K.jadro. Krycie 0 chowa, null sprząta, `buduj` jak w ursPyl;
+   `swiatlo` 0–1 mnoży wszystko, co bryła oddaje (sam kolor nie wystarcza: odblask Fresnela od niego nie zależy). */
 function ursSzum(x, y, z){                        // gładki szum wartości 3D z zakresu −1…1
   const los = (i, j, k) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1442695041);
     h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
@@ -7314,7 +7345,7 @@ function ursBrylaGeometria(R){
   klucze.forEach((k, i)=>{ v.copy(suma.get(k)).normalize(); n.setXYZ(i, v.x, v.y, v.z); });
   return g;
 }
-function ursBryla(krycie, buduj){
+function ursBryla(krycie, buduj, swiatlo = 1){
   if(krycie == null){ if(urs.bryla){ ursZwolnij(urs.bryla); urs.bryla = null; } return; }
   if(!urs.bryla){
     if(!(krycie > 0) && !buduj) return;
@@ -7323,12 +7354,21 @@ function ursBryla(krycie, buduj){
     // specular czarny; Phong z r128 i tak daje pod ostrym kątem odblask Fresnela, i to on głównie rysuje sierp na końcu dolotu
     urs.bryla = new THREE.Mesh(ursBrylaGeometria(K.rJ),
       new THREE.MeshPhongMaterial({ color:0x060505, specular:0x000000, shininess:0 }));
+    const uSwiatlo = { value:1 }, mat = urs.bryla.material;
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uSwiatlo = uSwiatlo;
+      sh.fragmentShader = 'uniform float uSwiatlo;\n' + sh.fragmentShader.replace('#include <envmap_fragment>',
+        '#include <envmap_fragment>\noutgoingLight *= uSwiatlo;');
+    };
+    mat.customProgramCacheKey = () => 'ursBryla';
+    urs.bryla.userData.uSwiatlo = uSwiatlo;
     urs.bryla.position.fromArray(K.jadro);
     urs.bryla.raycast = function(){};
     scene.add(urs.bryla);
   }
   const o = urs.bryla;
   o.visible = krycie > 0;
+  o.userData.uSwiatlo.value = swiatlo;
   o.material.opacity = krycie;
   o.material.transparent = krycie < 1;
 }
@@ -7441,10 +7481,12 @@ FILMY_SCENY['ursydy-lot'] = {
     ursKrycie(asterism.root, st.niedzwiedzica);                     // linie gwiazdozbioru razem z jego napisem
     ursKrycie(galaxyGroup, st.galaktyki);
     ursKrycie(beltMesh, st.pas);
-    ursKrycie(ursZiemiaOrbita(), st.orbitaZiemi);
+    const orbitaZiemi = ursZiemiaOrbita();
+    reality.planetOrbits.forEach(o=>ursKrycie(o, st.orbity*(o === orbitaZiemi ? st.orbitaZiemi : 1)));
     if(sats.points) sats.points.visible = false;                    // także zbiór, który doczytał się w trakcie filmu
-    ursPyl(camera.position.toArray(), st.pyl);
-    ursBryla(st.bryla);
+    ursPylUloz();
+    ursPyl(camera.position.toArray(), st.pyl, false, st.pylIle, UrsydyLot.pylSrodek(urs.os, t, urs.K));
+    ursBryla(st.bryla, false, st.brylaSwiatlo);
   },
   napisy(){
     const c = [];
@@ -7465,11 +7507,13 @@ FILMY_SCENY['ursydy-lot'] = {
     rojeFilm('ursydy', null); urs.roje = '';
     ursPunkty(null);
     ursOddajTlo();                                                  // przed ursNapisy(null): to ono oddaje przełącznik asteryzmów
+    // przed ursNapisy(null): etykiety asteryzmów wracają tylko przy showLabels; przed ursSkala(false): ono przelicza włączone satelity
+    if(urs.przed){ ursPrzelaczniki(...urs.przed); urs.przed = null; }
     ursNapisy(null);
     ursPyl([0, 0, 0], 0);
     ursBryla(0);
-    if(urs.przed){ ursPrzelaczniki(...urs.przed); urs.przed = null; }   // przed ursSkala(false): ono przelicza włączone satelity
     ursSkala(false);
+    if(sats.points) sats.points.visible = sats.active;              // ursSkala pokazuje je bez pytania o przełącznik
     kino.earthMs = 0;
   },
   zostan(){ focusBody('earth'); kinoZdejmijCzern(); },
