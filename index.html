@@ -628,6 +628,9 @@
      (rząd 16–46 px) niżej, żeby na nią nie weszły. Przy zwykłym pasie oba przesunięcia wynoszą 0. */
   #kino[data-film="ursydy-lot"] .k-date{line-height:1.3;position:relative;top:max(0px,calc(18px + .65em - var(--kbar)/2))}
   #kino[data-film="ursydy-lot"] .k-ctl{top:calc(max(var(--kbar),32px) + 12px)}
+  @media (orientation: landscape){ #kino[data-film="ursydy-lot"] .k-date{font-size:max(clamp(10px,1.1vw,13px),min(1.19vh,19px))} }   /* rośnie z oknem jak napis: 17 px w 1440p; wyżej niż 19 px data wchodziłaby na przyciski */
+  /* telefon w pionie: rozdział pod rzędem przycisków (12–46 px pod pasem), a nie pod nimi */
+  @media (orientation: portrait){ #kino[data-film="ursydy-lot"] .k-chapter{top:calc(var(--kbar) + max(4.5vh,68px))} }
   @media (orientation: landscape){ #kino[data-film="ursydy-lot"] .k-line{font-size:clamp(15px,2.36vh,40px)} }
   #kino .k-counter{top:calc(var(--kbar) + 9vh);left:5vw;right:auto;text-align:left;padding:0}
   #kino .k-big{font-family:"IBM Plex Mono",monospace;font-size:clamp(34px,6vw,84px);font-weight:300;color:#dff6ff}
@@ -647,13 +650,19 @@
      drobniejszy wiersz, a na najniższych oknach przewijanie — „Zostań w scenie” musi być osiągalne. */
   #kino[data-film="ursydy-lot"] .k-end{top:50%;transform:translateY(-50%);max-height:calc(100% - 32px);overflow-y:auto}
   #kino .k-glos{font-size:clamp(11px,1vw,14px);line-height:1.45;opacity:.8;max-width:100ch;margin:.7em auto}
+  /* wiersze karty końcowej najwyżej 75 znaków, bez samotnego słowa w ostatnim */
+  #kino[data-film="ursydy-lot"] .k-end .k-sub{max-width:60ch;margin-left:auto;margin-right:auto;text-wrap:balance}
+  /* niskie okno: długi wiersz o głosie zostaje szeroki, inaczej przyciski karty schodzą pod krawędź */
+  @media (orientation: landscape) and (max-height: 800px){ #kino[data-film="ursydy-lot"] .k-end .k-glos{max-width:100ch} }
   /* karta startu filmu z lektorem (solar.js: kinoKartaStartu): na czerni, zamiast ekranu wczytywania */
   #kino .k-start{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 6vw}
   #kino.start .k-start{display:flex;pointer-events:auto}
   #kino.start .k-fade{opacity:1}
   #kino.start .k-ctl,#kino.start .k-grain{display:none}
   #kino .k-start .k-h1{font-size:clamp(28px,4.6vw,64px);letter-spacing:.03em;line-height:1.12;margin:.35em 0 .1em;text-wrap:balance}
-  #kino .k-start button:first-child{border-color:rgba(159,230,255,.7);color:#fff}
+  #kino .k-start .k-btns button:first-child{border-color:rgba(159,230,255,.7);color:#fff}
+  #kino .k-start .k-wyjscie{margin-top:18px}
+  #kino .k-start .k-wyjscie button{background:none;border-color:transparent;backdrop-filter:none;color:#9fc3d8;padding:12px 18px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(159,230,255,.35)}
   #kino button:disabled{opacity:.6;cursor:default}
   #kino .k-big.k-city{font-family:"Space Grotesk",sans-serif;font-size:clamp(22px,3.4vw,46px)}
   #kino .k-vgrL span{display:inline-block;margin-right:.45em;opacity:.28;transition:opacity .12s,text-shadow .12s}

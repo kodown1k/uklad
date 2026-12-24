@@ -5893,6 +5893,7 @@ const ROJE_PROMIEN_N = 48;                      // odcinki promienia radiantu
 const ROJE_ORBITA_N = 8192;                     // próbki orbity ciała macierzystego: przy 256 odcinek pod aphelium ma ok. 15 j.
 const ROJE_STRUGA_KRYCIE = 0.55, ROJE_PROMIEN_KRYCIE = 0.45;   // wygląd sceny
 const ROJE_GASNIECIE = 0.2;                     // struga w filmie: ułamek łuku z każdej strony, na którym gaśnie
+const ROJE_KOMORKA = 6;                         // struga w filmie płynie: cząstka o mnożniku prędkości 1 przebywa odcinek tej długości [j.] i zaczyna go od nowa
 const ROJE_FONT_PX = 40, ROJE_FONT = `600 ${ROJE_FONT_PX}px "Space Grotesk"`;   // krój na kanwie napisu
 const ROJE_KROJ_PX = 12, ROJE_KRAZEK_PX = 8;    // na ekranie: wysokość kroju napisów i bok sprite'a jądra [px]
 
@@ -5975,12 +5976,42 @@ function rojeStruga(roj, os, R){
 
 // Materiał strugi w filmie (rozmiar i krycie z `wyglad`): kolor wierzchołków RGBA, krycie gaśnie na obu końcach łuku.
 // Materiał sceny nie czyta koloru wierzchołków, więc poza filmem atrybut niczego nie zmienia.
-function rojeStrugaFilm(struga){
+// Przepływ wzdłuż osi: `uPrzesun` [j.] to droga od początku filmu (pisze ją klatka filmu z jego zegara, bez niej 0). Każda
+// cząstka ma własną fazę w swoim odcinku i gaśnie na jego końcach, więc zawinięcia nie widać, a gęstość się nie zmienia.
+// Odcinek i prędkość rosną z odległością od środka łuku, przy którym stoi kamera (`tempo` z `wyglad`): przy jednej prędkości cząstki
+// tuż obok pędziłyby setki pikseli na sekundę, a dalekie, których jest najwięcej, stałyby w miejscu.
+function rojeStrugaFilm(struga, os, tempo = { przy:1, od:1, do:1 }){
   const t = struga.userData.wzdluz, kol = new Float32Array(t.length*4);
   for(let k=0; k<t.length; k++) kol.set([1, 1, 1, Math.min(1, t[k]/ROJE_GASNIECIE, (1 - t[k])/ROJE_GASNIECIE)], k*4);
   struga.geometry.setAttribute('color', new THREE.BufferAttribute(kol, 4));
-  return new THREE.PointsMaterial({color:struga.material.color, sizeAttenuation:false, vertexColors:true, transparent:true, depthWrite:false});
+  const dl = [0]; for(let i=1; i<os.length; i++) dl.push(dl[i-1] + os[i].distanceTo(os[i-1]));
+  const styczna = new Float32Array(t.length*3), faza = new Float32Array(t.length), v = new THREE.Vector3();
+  for(let k=0; k<t.length; k++){
+    const d = t[k]*dl[dl.length-1]; let i = 1; while(i < dl.length-1 && dl[i] < d) i++;
+    v.subVectors(os[i], os[i-1]).setLength(ROJE_KOMORKA*THREE.MathUtils.clamp(Math.abs(t[k] - 0.5)*dl[dl.length-1]/tempo.przy, tempo.od, tempo.do)).toArray(styczna, k*3);
+    faza[k] = (k*0.6180339887) % 1;
+  }
+  struga.geometry.setAttribute('styczna', new THREE.BufferAttribute(styczna, 3));
+  struga.geometry.setAttribute('faza', new THREE.BufferAttribute(faza, 1));
+  const mat = new THREE.PointsMaterial({color:struga.material.color, sizeAttenuation:false, vertexColors:true, transparent:true, depthWrite:false});
+  mat.userData.uPrzesun = { value:0 };
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uPrzesun = mat.userData.uPrzesun;
+    sh.vertexShader = 'attribute vec3 styczna; attribute float faza; uniform float uPrzesun;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+      float gdzie = fract(faza + uPrzesun/${ROJE_KOMORKA.toFixed(1)});
+      transformed += styczna*(gdzie - 0.5);
+      vColor.a *= smoothstep(0.0, 0.1, gdzie)*(1.0 - smoothstep(0.9, 1.0, gdzie));`);
+  };
+  mat.customProgramCacheKey = () => 'rojeStrugaFilm';
+  return mat;
 }
+
+// Nić z daleka (przejście między uDal.x a uDal.y j. od kamery): krycie razy uDaleko i im ciemniej, tym mniej impulsu; 1 = jak FLOW_FRAG
+const ROJE_NIC_FRAG = FLOW_FRAG.replace('varying float vPhase;', 'varying float vPhase, vOdKamery; uniform float uDaleko; uniform vec2 uDal;')
+  .replace('float head = exp(-behind*6.0);', `float dal = smoothstep(uDal.x, uDal.y, vOdKamery), gasi = dal*(1.0 - uDaleko);
+    float head = exp(-behind*6.0)*(uDaleko < 1.0 ? 1.0 - dal*min(1.0, (1.0 - uDaleko)/0.5) : 1.0);`)
+  .replace('a*uKrycie)', 'a*uKrycie*(1.0 - gasi))');
 
 // Nić: orbita komety w filmie jako pasek z trójkątów o stałej szerokości w pikselach (linewidth w r128 nic nie robi;
 // docs/material-filmowy.md). Dwa wierzchołki na punkt linii, sąsiedzi w atrybutach. Kierunek odcinka liczony we
@@ -6009,11 +6040,11 @@ function rojeNic(linia){
   const mat = new THREE.ShaderMaterial({
     extensions:{ fragDepth:true }, transparent:true, depthWrite:false, side:THREE.DoubleSide,
     uniforms:{ uColor:{value:u.uColor.value.clone()}, uTime:{value:u.uTime.value}, uSpeed:{value:u.uSpeed.value},
-      uBase:{value:0}, uKrycie:{value:1}, uPx:{value:1}, uOkno:{value:new THREE.Vector2(1, 1)} },
+      uBase:{value:0}, uKrycie:{value:1}, uPx:{value:1}, uOkno:{value:new THREE.Vector2(1, 1)}, uDaleko:{value:1}, uDal:{value:new THREE.Vector2(0, 1)} },
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute vec3 poprz, nast; attribute float phase, strona; varying float vPhase;
+      attribute vec3 poprz, nast; attribute float phase, strona; varying float vPhase, vOdKamery;
       uniform float uPx; uniform vec2 uOkno;
       vec2 kierunek(vec4 a, vec4 b){ vec2 d = (b.xy*a.w - a.xy*b.w) * uOkno; float l = length(d); return l > 0.0 ? d/l : vec2(0.0); }
       void main(){ vPhase = phase;
@@ -6022,11 +6053,12 @@ function rojeNic(linia){
         vec2 doP = kierunek(M * vec4(poprz,1.0), P), zP = kierunek(P, M * vec4(nast,1.0)), d = doP + zP;
         if(length(d) < 0.001) d = length(doP) > 0.0 ? doP : zP;
         d = normalize(d);
+        vOdKamery = P.w;
         gl_Position = P;
         gl_Position.xy += vec2(-d.y, d.x) * strona * uPx / uOkno * P.w;
         #include <logdepthbuf_vertex>
       }`,
-    fragmentShader:FLOW_FRAG
+    fragmentShader:ROJE_NIC_FRAG
   });
   flowOrbitMats.push(mat);
   const nic = new THREE.Mesh(g, mat);
@@ -6095,7 +6127,7 @@ function rojeZiemiaUcieka(jd, ziemia){
 // warstwy (o.film = null) przywraca scenę bez osobnej ścieżki. Woła tylko rojeTakt.
 function rojeCzesci(o){
   const f = o.film, w = f && f.wyglad, k = n => f ? (f[n] || 0) : 1, jest = n => k(n) > 0.002;
-  if(w && !o.strugaFilm) o.strugaFilm = rojeStrugaFilm(o.struga);
+  if(w && !o.strugaFilm) o.strugaFilm = rojeStrugaFilm(o.struga, o.os, w.strugaTempo);
   o.struga.material = w ? o.strugaFilm : o.strugaScena;
   if(w) o.struga.material.size = w.strugaPx;
   o.struga.material.opacity = (w ? w.strugaKrycie : ROJE_STRUGA_KRYCIE)*k('struga');
@@ -6112,6 +6144,8 @@ function rojeCzesci(o){
   if(!w) return;
   const u = o.nic.material.uniforms;
   u.uBase.value = w.nicKrycie; u.uPx.value = w.nicPx; u.uKrycie.value = k('orbita'); u.uOkno.value.set(innerWidth, innerHeight);
+  u.uDaleko.value = w.nicDaleko === undefined ? 1 : w.nicDaleko;
+  if(w.nicDal) u.uDal.value.fromArray(w.nicDal);
 }
 
 // JEDYNY pisarz widoczności, pozycji i napisów warstwy (poza chowaniem Układu w setSceneVisible) oraz stanu pola przełącznika
@@ -6158,7 +6192,7 @@ function rojeOdswiez(){
   }
 }
 // Film sceny z `warstwaRojow` steruje częściami warstwy: `czesci` = { orbita, struga, promien, jadro, napisy }, krycia 0–1
-// (0 albo brak = niewidoczna), mnożone przez krycie z `wyglad` = { strugaPx, strugaKrycie, nicPx, nicKrycie }, a bez niego
+// (0 albo brak = niewidoczna), mnożone przez krycie z `wyglad` = { strugaPx, strugaKrycie, nicPx, nicKrycie, strugaTempo?, nicDaleko?, nicDal? }, a bez niego
 // przez krycie sceny. `czesci` = null oddaje warstwę widzowi i sezonowi. false = nieznany rój albo warstwa nie wstała.
 function rojeFilm(id, czesci, wyglad){
   const o = roje.byId[id]; if(!o) return false;
@@ -6510,7 +6544,7 @@ function kinoWspolnyStart(F){
   if(kino.audio && kino.audio.on){ kinoGlosUtworz(); kinoAudioStart(); }
   kino.raf = requestAnimationFrame(kinoPetla);                           // przed klatką zerową: koniec czasu i Esc działają
   kinoKlatka(F, 0);                                                      // film wstrzymany od startu ma już pozę i czerń
-  // pierwszy wers zaczyna się w t = 0: zegar rusza dopiero po klatce zerowej, inaczej jej koszt uciąłby początek zdania
+  // pierwszy wers może zaczynać się w t = 0: zegar rusza dopiero po klatce zerowej, inaczej jej koszt uciąłby początek zdania
   if(kino.lektor){ kino.t0 = performance.now(); kinoHak(KINO_GLOS, 'glos'); }
   kinoHakKlatki(F);
   kinoWTle();
@@ -6818,7 +6852,7 @@ function kinoGlosPadl(e){
 // Jedyne miejsce, które budzi i usypia kontekst (Safari potrafi odrzucić resume()). → obietnica, która się nie odrzuca
 function kinoKontekst(ctx, gra){
   const p = gra ? ctx.resume() : ctx.suspend();
-  return Promise.resolve(p).catch(gra ? kinoGlosPadl : ()=>{});          // suspend() odrzuca tylko zamknięty kontekst: i tak milczy
+  return Promise.resolve(p).catch(e=>{ if(gra && ctx.state !== 'closed') kinoGlosPadl(e); });          // suspend() odrzuca tylko zamknięty kontekst: i tak milczy
 }
 // nagrania ujęcia do pamięci; jak wyżej, nie odrzuca się
 function kinoPrzygotuj(u){ return Promise.resolve(kino.lektor.przygotuj(u.wersy.map(w=>w.id))).catch(kinoGlosPadl); }
@@ -6857,26 +6891,57 @@ const KINO_GLOS = { glos(){
 function kinoStartZGestu(przycisk){
   if(kino.rusza) return;
   if(!(kino.audio && kino.audio.on && kinoGlosUtworz())){ kinoStart(); return; }
-  const napis = przycisk.textContent, guziki = [...przycisk.parentElement.querySelectorAll('button')];
-  kino.rusza = true;
-  przycisk.textContent = 'Wczytuję lektora…'; guziki.forEach(b=>{ b.disabled = true; });
+  const proba = kino.rusza = { przycisk, napis:przycisk.textContent, guziki:[...przycisk.parentElement.querySelectorAll('button')] };
+  przycisk.style.minWidth = przycisk.offsetWidth + 'px';                 // krótszy napis nie może przełożyć rzędów przycisków
+  przycisk.textContent = 'Wczytuję lektora…'; proba.guziki.forEach(b=>{ b.disabled = true; });
   // wyjątek w funkcji też staje się odrzuceniem, a po catch film rusza zawsze
   const nagrania = new Promise(ok=>ok(Promise.all([kinoPrzygotuj(kinoFilm().lektor.os().ujecia[0]), kinoKontekst(kino.ctxGlosu, true)])));
   Promise.race([nagrania, new Promise(ok=>setTimeout(ok, KINO_LEKTOR_MS))]).catch(kinoGlosPadl).then(()=>{
-    kino.rusza = false;
-    przycisk.textContent = napis; guziki.forEach(b=>{ b.disabled = false; });
+    if(kino.rusza !== proba) return;                                     // widz anulował start (kinoAnulujStart)
+    kinoPrzyciskiKarty(proba);
     if(!kino.active) kinoStart();
   });
+}
+function kinoPrzyciskiKarty(proba){                                        // koniec „Wczytuję lektora…”: przyciski jak przed kliknięciem
+  kino.rusza = null;
+  proba.przycisk.style.minWidth = ''; proba.przycisk.textContent = proba.napis; proba.guziki.forEach(b=>{ b.disabled = false; });
+}
+// Esc na karcie startu i w czasie „Wczytuję lektora…”: po dźwięku nic nie zostaje (odtwarzacz, kontekst, włączony przycisk)
+function kinoDzwiekPrecz(){
+  const A = kino.audio;
+  kinoGlosZwolnij();
+  if(!A) return;
+  A.on = false; kinoAudioNapis();
+  if(A.ctx) A.ctx.close().catch(()=>{});
+  kino.audio = kino.ctxGlosu = null;
+}
+function kinoAnulujStart(){
+  const proba = kino.rusza;
+  kinoDzwiekPrecz(); kinoPrzyciskiKarty(proba);
+  if(proba.przycisk.id === 'kAgain'){ kino.audio = { on:true }; kinoAudioNapis(); }   // „Jeszcze raz” po anulowaniu dalej znaczy: z dźwiękiem
+  proba.przycisk.focus({ preventScroll:true });
+}
+// Karta startu → zwykła scena, bez odtwarzania. Film zdążył tylko zbudować obiekty (hak `buduj`), więc kamera i sterowanie są nietknięte.
+function kinoWyjdzZKarty(){
+  if(kino.rusza) kinoAnulujStart(); else kinoDzwiekPrecz();
+  try{ kinoFilm().sprzataj(); }catch(e){ console.error('kino sprzataj', e); }
+  const el = document.getElementById('kino');
+  document.getElementById('kFade').style.opacity = 1; el.querySelector('.k-ctl').style.visibility = 'hidden';   // czerń schodzi jak po „Zostań w scenie”
+  el.classList.remove('start'); document.body.classList.remove('kino-run');
+  document.activeElement.blur();
+  kinoZdejmijCzern();
 }
 function kinoKartaStartu(wpis){
   const el = document.getElementById('kino'), s = document.createElement('div');
   s.className = 'k-start'; s.id = 'kStart'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Odtwórz film');
   s.innerHTML = `<div class="k-eye">Film</div><div class="k-h1">${wpis.tytul}</div><div class="k-btns">${kino.daneLektora
     ? '<button id="kStartGlos" type="button">Odtwórz z lektorem</button><button id="kStartCicho" type="button">Bez dźwięku</button>'
-    : '<button id="kStartCicho" type="button">Odtwórz</button>'}</div>`;
+    : '<button id="kStartCicho" type="button">Odtwórz</button>'}</div>
+    <div class="k-wyjscie"><button id="kStartWyjdz" type="button">Przejdź do Układu</button></div>`;
   el.appendChild(s);
   const glos = document.getElementById('kStartGlos'), cicho = document.getElementById('kStartCicho');
   cicho.onclick = ()=>kinoStart();
+  document.getElementById('kStartWyjdz').onclick = kinoWyjdzZKarty;
   if(glos) glos.onclick = ()=>{ kino.audio = kino.audio || {}; kino.audio.on = true; kinoAudioNapis(); kinoStartZGestu(glos); };
   el.classList.remove('loading'); el.classList.add('start');
   if(!window.Zakladki.aktywna()) (glos || cicho).focus({ preventScroll:true });
@@ -6892,7 +6957,16 @@ function kinoFilm(){ return FILMY_SCENY[kino.film]; }
 // Film z pauzaWTle: przy otwartej zakładce Esc i spacja należą do niej. Rejestracja przy wczytaniu solar.js, więc przed
 // nasłuchami zakładek — Esc, który zamknie zakładkę, widzi ją tu jeszcze otwartą.
 addEventListener('keydown', e=>{
-  if(!kino.active || !kinoFilm().pauzaWTle || window.Zakladki.aktywna()) return;
+  if(!(kinoFilm() || {}).pauzaWTle || window.Zakladki.aktywna()) return;
+  if(!kino.active){                                                      // karta startu: Esc zamyka film; „Wczytuję lektora…”: wraca do karty
+    const karta = document.getElementById('kino').classList.contains('start');
+    // przytrzymany klawisz to jedno naciśnięcie: powtórzenia nie zamykają karty po anulowaniu ani nie ruszają kamery pod schodzącą czernią
+    if(e.key !== 'Escape' || !(kino.rusza || karta || (e.repeat && kino.czernRaf))) return;
+    e.stopImmediatePropagation();
+    if(e.repeat) return;
+    if(kino.rusza) kinoAnulujStart(); else kinoWyjdzZKarty();
+    return;
+  }
   if(e.key === 'Escape'){ kinoEnd(true); e.stopImmediatePropagation(); }
   else if(e.key === ' ' && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
@@ -7259,7 +7333,7 @@ const urs = {
   asteryzm:null,                                 // stan przełącznika asteryzmów sprzed filmu
   warszawa:null, gwiazdy:null,                   // napisy w scenie
   punktyPlanet:null, punktZiemi:null,
-  pyl:null, bryla:null,
+  pyl:null, bryla:null, slonce:null,
   os:null, K:null,                               // oś czasu i kotwice bieżącego odtworzenia
   przed:null,                                    // przełączniki widza sprzed filmu
   tlo:new Map(),                                 // obiekty sceny sterowane przez ursKrycie → ich stan sprzed filmu
@@ -7284,6 +7358,7 @@ function ursSkala(wl){
       (b.data._moons||[]).forEach(m=>{ m.pivot.visible = false; });
     });
     sun.scale.setScalar(URS_SKALA_SLONCA);
+    ursSlonce(true);
     zb.mesh.material.uniforms.uZorza.value = UrsydyLot.USTAWIENIA.zorza;
     zb.mesh.material.uniforms.uBiolum.value = UrsydyLot.USTAWIENIA.biolum;
     zb.mesh.material.uniforms.uZorzaTempo.value = UrsydyLot.USTAWIENIA.zorzaTempo;
@@ -7293,12 +7368,80 @@ function ursSkala(wl){
     ursPrzywrocPromienie();
     if(zb._liveMat){ ['uZorza', 'uBiolum', 'uZorzaTempo'].forEach(k=>{ zb._liveMat.uniforms[k].value = 1; }); }
     applyTrueScale(urs.stan.trueScale);                          // siatki, księżyce i Słońce
+    ursSlonce(false);
     const sk = SKINS.earth[currentSkinIdx('earth')];
     if(!(sk && sk.live)) setEarthLive(zb, false);                // bez applySkin: film niczego nie zapisuje
     urs.stan = null;
   }
 }
 function ursPrzywrocPromienie(){ bodies.forEach((b,i)=>{ b.data.radius = urs.stan.promienie[i]; }); }
+
+/* Słońce filmu: gładka tarcza bez mapy plam, jaśniejsza w środku, i poświata, która zaczyna się dokładnie na jej brzegu.
+   Poświata sceny to sprite'y równoległe do płaszczyzny kadru: z boku kadru przecinają kulę i rysują na niej twardy sierp.
+   Tu płaszczyzna stoi prostopadle do kierunku na Słońce, a jasność zależy od `b` = odległość promienia widzenia od środka
+   Słońca w promieniach; b < 1 to tarcza. `uBlask` = zasięg w ułamku wysokości kadru
+   (z daleka tarcza ma kilka pikseli). Przed Słońcem i jego poświatą zostaje tylko to, co pisze głębię: Ziemia, planety, bryła.
+   Reszta (drogi planet, nić, struga, pył, punkty planet) nie pisze jej i rysuje się wcześniej (renderOrder 0 wobec 5 i 6), więc
+   tarcza i poświata ją zakrywają, także gdy leży bliżej kamery: nić gaśnie w blasku po obu stronach Słońca. */
+function ursSlonceBuduj(){
+  const R = SUN_RADIUS*URS_SKALA_SLONCA, brzeg = UrsydyLot.USTAWIENIA.slonceBrzeg.toFixed(3), grupa = new THREE.Group();
+  const barwa = `vec3 barwa(float j){ return j*mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.97, 0.88), smoothstep(0.0, 1.0, j)); }`;
+  const tarcza = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.ShaderMaterial({ extensions:{ fragDepth:true }, transparent:true,
+    vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vN, vP;
+      void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; vN = normalMatrix * normal;
+        gl_Position = projectionMatrix * p;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader:`
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec3 vN, vP;
+      ${barwa}
+      void main(){
+        #include <logdepthbuf_fragment>
+        float mu = clamp(dot(normalize(vN), -normalize(vP)), 0.0, 1.0);
+        gl_FragColor = vec4(barwa(mix(${brzeg}, 1.0, mu)), 1.0);
+      }` }));
+  const blask = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ extensions:{ fragDepth:true },
+    transparent:true, depthWrite:false, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor,
+    uniforms:{ uR:{value:R}, uBlask:{value:UrsydyLot.USTAWIENIA.slonceBlask} },
+    vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      uniform float uR, uBlask; varying vec3 vP, vS; varying float vNaWys;
+      void main(){ vS = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float d = length(vS); vec3 k = vS/d, x = normalize(cross(k, vec3(0.0, 1.0, 0.0))), y = cross(x, k);
+        vNaWys = uR/d*projectionMatrix[1][1]*0.5;                 // promień Słońca w wysokościach kadru
+        vP = vS + (x*position.x + y*position.y)*uR*(5.0 + 3.0*uBlask/vNaWys);
+        gl_Position = projectionMatrix * vec4(vP, 1.0);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader:`
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform float uR, uBlask; varying vec3 vP, vS; varying float vNaWys;
+      ${barwa}
+      void main(){
+        #include <logdepthbuf_fragment>
+        float b = max(0.0, length(cross(normalize(vP), vS))/uR - 1.0);   // promienie Słońca od brzegu tarczy; bliżej środka zasłania ją kula
+        float z = b*vNaWys/uBlask, kon = 1.0 - smoothstep(0.6, 1.0, b/(4.0 + 3.0*uBlask/vNaWys));
+        float j = ${brzeg}*(0.65*exp(-1.7*pow(z, 1.3)) + 0.35*exp(-1.5*pow(b, 1.3)))*kon;
+        gl_FragColor = vec4(barwa(j), max(j, 1.0 - smoothstep(0.5, 1.1, z)));
+      }` }));
+  blask.frustumCulled = false; tarcza.renderOrder = 5; blask.renderOrder = 6;
+  grupa.add(tarcza, blask); grupa.traverse(o=>{ o.raycast = function(){}; });
+  grupa.visible = false; scene.add(grupa);
+  return grupa;
+}
+// Na czas filmu zwykłe Słońce się nie rysuje (materiał i sprite'y), ale zostaje w scenie: światło i kod sceny liczą od niego
+function ursSlonce(wl){
+  if(wl && !urs.slonce) urs.slonce = ursSlonceBuduj();
+  if(urs.slonce) urs.slonce.visible = wl;
+  sun.material.visible = !wl; sun.children.forEach(s=>{ s.visible = !wl; });
+}
 
 // Punkt okrągły zamiast kwadratu: `krycie` = wyrażenie GLSL od r (0 w środku, 0,5 na brzegu). `przed` = dodatek do shadera wierzchołków.
 function ursOkragle(mat, klucz, krycie, przed){
@@ -7310,14 +7453,24 @@ function ursOkragle(mat, klucz, krycie, przed){
   mat.customProgramCacheKey = () => klucz;
 }
 
-/* Planety i Ziemia widoczne z daleka: punkty o stałym rozmiarze na ekranie. Test głębi zostaje, więc tarcza planety
-   z bliska zasłania swój punkt. Pozycje z `body.group` przy każdym wywołaniu (zegar filmu rusza planetami). */
-function ursChmura(ciala, px, kolor = 0xffffff){
+/* Planety i Ziemia widoczne z daleka: punkty o stałym rozmiarze na ekranie. Test głębi zostaje (poza Ziemią, ursPunkty), więc
+   tarcza planety z bliska zasłania swój punkt. Pozycje z `body.group` przy każdym wywołaniu (zegar filmu rusza planetami). */
+// `tonie` = punkt przy Słońcu gaśnie w jego blasku (do dwóch zasięgów poświaty).
+function ursChmura(ciala, px, kolor = 0xffffff, tonie = false){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ciala.length*3), 3));
   const o = new THREE.Points(g, new THREE.PointsMaterial({ color:kolor, size:px, sizeAttenuation:false,
     transparent:true, depthWrite:false }));
-  ursOkragle(o.material, 'ursPunkt', '1.0 - smoothstep(0.38, 0.5, r)');
+  if(!tonie) ursOkragle(o.material, 'ursPunkt', '1.0 - smoothstep(0.38, 0.5, r)');
+  else ursOkragle(o.material, 'ursPunktTonie', '(1.0 - smoothstep(0.38, 0.5, r))*vTonie', sh => {
+    sh.uniforms.uBlask = { value:UrsydyLot.USTAWIENIA.slonceBlask };
+    sh.fragmentShader = 'varying float vTonie;\n' + sh.fragmentShader;
+    sh.vertexShader = 'uniform float uBlask; varying float vTonie;\n' + sh.vertexShader.replace('#include <logdepthbuf_vertex>',
+      `vec4 s = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);   // Słońce; viewMatrix w PointsMaterial jest puste
+      vec2 od = (gl_Position.xy/gl_Position.w - s.xy/s.w)*vec2(projectionMatrix[1][1]/projectionMatrix[0][0], 1.0)*0.5;   // w wysokościach kadru
+      vTonie = s.w > 0.0 ? smoothstep(1.3, 2.0, length(od)/uBlask) : 1.0;
+      #include <logdepthbuf_vertex>`);
+  });
   o.frustumCulled = false; o.visible = false; o.raycast = function(){};
   o.userData.ciala = ciala;
   scene.add(o);
@@ -7334,11 +7487,14 @@ function ursPunktyKrycie(o, krycie){
 function ursPunkty(st){
   if(!urs.punktZiemi){
     if(!st) return;
-    urs.punktyPlanet = ursChmura(bodies.filter(b=>!b.data.earth), UrsydyLot.USTAWIENIA.punktPlanetPx);
+    urs.punktyPlanet = ursChmura(bodies.filter(b=>!b.data.earth), UrsydyLot.USTAWIENIA.punktPlanetPx, undefined, true);
     urs.punktZiemi = ursChmura(bodies.filter(b=>b.data.earth), UrsydyLot.USTAWIENIA.punktZiemiPx, UrsydyLot.USTAWIENIA.punktZiemiKolor);
+    urs.punktZiemi.material.depthTest = false;                     // inaczej ciemna tarcza Ziemi robi dziurę w środku punktu
   }
   ursPunktyKrycie(urs.punktyPlanet, st ? st.punkty : 0);
-  ursPunktyKrycie(urs.punktZiemi, st ? st.kropka : 0);
+  // bez testu głębi punkt świeciłby też na środku bliskiej Ziemi: wchodzi, gdy jej tarcza maleje do jego wielkości
+  const zb = urs.punktZiemi.userData.ciala[0], rPx = zb.data.radius/worldPos(zb).distanceTo(camera.position)*rojeNaPx(), rPunktu = UrsydyLot.USTAWIENIA.punktZiemiPx/2;
+  ursPunktyKrycie(urs.punktZiemi, st ? st.kropka*(1 - THREE.MathUtils.smoothstep(rPx/rPunktu, 0.9, 1.5)) : 0);
 }
 
 /* Napisy „Warszawa” (na siatce Ziemi) i „Mała Niedźwiedzica” (na sferze gwiazd) oraz sam asteryzm. */
@@ -7358,6 +7514,8 @@ function ursNapisKrycie(s, tekst, krycie, miejsce, razy = 1){
   s.position.copy(miejsce);
   s.scale.multiplyScalar(razy/s.parent.getWorldScale(new THREE.Vector3()).x);   // skala rodzica mnoży rozmiar sprite'a
 }
+// Podpisy w scenie rosną z wysokością okna jak napis lektora: krój ×1 do 960 px, ×1,5 (18 px) przy 1440 px.
+function ursPodpisRazy(){ return Math.max(1, innerHeight/960); }
 function ursAsteryzm(){
   if(!urs.asteryzm){ urs.asteryzm = { on: asterism.on }; showAsterisms(true); }
   // Co klatkę: zbiór buduje się w tle, a po pobraniu strona nakłada wybór widza.
@@ -7373,9 +7531,9 @@ function ursNapisy(st){
   if(!urs.warszawa){ urs.warszawa = ursNapis('#ffe2b0', zb.mesh); urs.gwiazdy = ursNapis('#bcd0ff', scene); }
   ursAsteryzm();
   zb.mesh.updateWorldMatrix(true, false);
-  ursNapisKrycie(urs.warszawa, 'Warszawa', st.warszawa, lonlatToLocal(UrsydyLot.WARSZAWA.lon, UrsydyLot.WARSZAWA.lat, zb.mesh.geometry.parameters.radius), UrsydyLot.USTAWIENIA.warszawaRazy);
+  ursNapisKrycie(urs.warszawa, 'Warszawa', st.warszawa, lonlatToLocal(UrsydyLot.WARSZAWA.lon, UrsydyLot.WARSZAWA.lat, zb.mesh.geometry.parameters.radius), UrsydyLot.USTAWIENIA.warszawaRazy*ursPodpisRazy());
   const it = asterism.byName.get(URS_ASTERYZM);                    // przed pobraniem zbioru nie ma gdzie stanąć
-  ursNapisKrycie(urs.gwiazdy, URS_ASTERYZM, it ? st.niedzwiedzica : 0, it && it.labelPos);
+  ursNapisKrycie(urs.gwiazdy, URS_ASTERYZM, it ? st.niedzwiedzica : 0, it && it.labelPos, ursPodpisRazy());
 }
 
 function ursZwolnij(o){ scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
@@ -7516,12 +7674,12 @@ function ursOddajTlo(){
 }
 
 // Części warstwy rojów. Tylko przy zmianie: każde rojeFilm to pełny takt warstwy.
-function ursRoje(orbita, struga, promien){
-  const klucz = [orbita, struga, promien].join();
+function ursRoje(orbita, struga, promien, nicDaleko = 1){
+  const klucz = [orbita, struga, promien, nicDaleko].join();
   if(klucz === urs.roje) return;
   urs.roje = klucz;
-  const { strugaPx, strugaKrycie, nicPx, nicKrycie } = UrsydyLot.USTAWIENIA;
-  rojeFilm('ursydy', { orbita, struga, promien, jadro:0, napisy:0 }, { strugaPx, strugaKrycie, nicPx, nicKrycie });
+  const { strugaPx, strugaKrycie, strugaTempo, nicPx, nicKrycie, nicDal } = UrsydyLot.USTAWIENIA;
+  rojeFilm('ursydy', { orbita, struga, promien, jadro:0, napisy:0 }, { strugaPx, strugaKrycie, strugaTempo, nicPx, nicKrycie, nicDaleko, nicDal });
 }
 
 // Etykiety DOM, chmury i satelity: wyłączenie na czas filmu i powrót do wyboru widza (bez zapisu w localStorage)
@@ -7547,6 +7705,7 @@ function ursBuduj(){
   if(!urs.warszawa){ urs.warszawa = ursNapis('#ffe2b0', zb.mesh); urs.gwiazdy = ursNapis('#bcd0ff', scene); }
   ursPyl([0, 0, 0], 0, true);
   ursBryla(0, true);
+  if(!urs.slonce) urs.slonce = ursSlonceBuduj();
   ursRoje(0, 0, 0);
   // Struga z daleka to 5000 cząstek w kilkuset pikselach: zwykłe mieszanie sumuje je do pełnej bieli nawet przy kryciu 0,06.
   // Maksimum zamiast sumy: piksel nie jest jaśniejszy niż jedna cząstka, więc krycie z UrsydyLot.stan działa z każdej odległości.
@@ -7597,7 +7756,9 @@ FILMY_SCENY['ursydy-lot'] = {
   poza: t=>UrsydyLot.poza(urs.os, t, ursKotwice()),
   klatka(t){                                                        // kamera ma już pozę i pole widzenia tej chwili
     const st = UrsydyLot.stan(urs.os, t, urs.K);
-    ursRoje(st.orbitaKomety, st.struga, st.promien);
+    ursRoje(st.orbitaKomety, st.struga, st.promien, st.nicDaleko);
+    const struga = roje.byId.ursydy && roje.byId.ursydy.strugaFilm;
+    if(struga) struga.userData.uPrzesun.value = UrsydyLot.strugaDroga(urs.os, t);
     ursPunkty(st);
     ursNapisy(st);
     ursKrycie(asterism.root, st.niedzwiedzica);                     // linie gwiazdozbioru razem z jego napisem

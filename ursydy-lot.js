@@ -32,6 +32,7 @@
 
   var UJECIA = [
     ujecie('noc', 'Próg', [
+      3,  // obraz przed pierwszym słowem: 1,6 s wychodzi z czerni, 1,4 s stoi jasny; wstępnie, przed recenzją r2 tej ciszy nie było
       'Oprzyj plecy i postaw stopy na podłodze.',
       'Ta podłoga też jest gdzieś na kuli, nad którą wisisz.',
       ['Jest noc, 17 grudnia.', 'Jest noc, siedemnasty grudnia.'],
@@ -47,6 +48,7 @@
       'Stopy nadal stoją na podłodze, a z każdym twoim oddechem miasta w dole są mniejsze.',
       'Krawędź Ziemi zamyka się w kulę.',
       'Wyciągnij przed siebie dłoń.',
+      2,  // czas dla ręki; wstępnie, przed recenzją r2 tej ciszy nie było
       'Cała ta kula już się za nią chowa.',
       3,
       'Obok ciebie wisi drobina.',
@@ -127,7 +129,7 @@
       'Za rok, tuż przed Wigilią, zapalą się znowu.',
       2,
       'Dłonie leżą na kolanach i się nie stykają. Otwórz lewą, tę od pyłu.',
-      2
+      5   // obraz bez napisu po ostatnim słowie; wstępnie, przed recenzją r2 było 2
     ])
   ];
 
@@ -144,8 +146,12 @@
     orbity: { noc: 1, odjazd: 1, rzeka: 1, linia: 1, 'nad-drogami': 2, najdalej: 1, bryla: 1, powrot: 1 },   // ile razy jaśniejsze drogi planet niż w Układzie na żywo („jak kręgi na wodzie”)
     zorza: 0.3, zorzaTempo: 0.4, warszawaRazy: 1.5,       // tempo zorzy i wielkość napisu „Warszawa” wobec Układu na żywo
     biolum: 0, skosPoludnie: 22, skosCel: 10,   // [°] kamera na południe od Warszawy, cel na północ; 0 i 0 = pion
-    strugaPx: 2.5, strugaKrycie: 0.95, nicPx: 2.5, nicKrycie: 0.9, nicBryla: 0.5,            // nicBryla: przyciszenie nici od ujęcia `bryla`, żeby nie była najjaśniejsza w kadrze
-    kropkaStruga: 0.4, kropkaNic: 0.1,                    // przygaszenie strugi i nici od linia/7 do końca linia/8, gdy Ziemia jest kropką: inaczej punkt w nich ginie; 1 = bez przygaszenia
+    strugaPlynie: 1.8,                                    // prędkość cząstek strugi [j./s] w odległości strugaTempo.przy w „jak rzeka”; potem jej ułamki (strugaDroga); 0 = struga stoi
+    strugaTempo: { przy: 12, od: 0.25, do: 2 },           // prędkość rośnie z odległością od kamery [j.]: razy odległość/przy, w granicach od–do; od = do = 1: wszędzie jednakowa
+    strugaPx: 2.5, strugaKrycie: 0.95, nicPx: 2.5, nicKrycie: 0.9, nicBryla: 0.5, nicDaleko: 0.3, nicDal: [20, 80],            // nicDal: od ilu do ilu j. od kamery nić przechodzi w daleką; nicBryla: przyciszenie nici od ujęcia `bryla`, żeby nie była najjaśniejsza w kadrze; nicDaleko: jeszcze raz dla dalekiej gałęzi (bez impulsu) od `bryla/1` do `bryla/5`: oko ma iść do nici z przerwą
+    kropkaStruga: 0.12, kropkaNic: 0.1,                    // przygaszenie strugi i nici od linia/7 do końca linia/8, gdy Ziemia jest kropką: inaczej punkt w nich ginie; 1 = bez przygaszenia
+    slonceBrzeg: 0.78,                                    // jasność brzegu tarczy Słońca i początku poświaty; środek = 1
+    slonceBlask: 0.037,                                   // zasięg poświaty Słońca w wysokościach kadru (40 px z 1080): Ziemia i planety przy Słońcu w nim toną
     brylaCien: 0.02,                                      // światło bryły, zanim padnie „Coś je zasłania”: sam brak gwiazd; 1 = bez przyciemnienia
     sierp: 29   // sierp: kąt kamery od osi cienia na końcu `bryla` [°]
   };
@@ -402,9 +408,12 @@
     var c = chwile(os), pion = K.aspekt < 1, E26 = K.E.d26, rZ = K.rZ;
     var T0 = bryla.koniec, T1 = c.P('powrot/2'), T2 = c.P('powrot/4');
     var kadrKonca = kadrNocy(K, T26, E26), odZiemi = V.sub(bryla.pozKoncowa, E26);
+    // Pion: chwila, w której Słońce wychodzi bokiem kadru, tuż po słowach „i mija cię z boku”. Zapas 3,23 s do T1 i dolot
+    // na 2,4 j. zamiast 2,25: inaczej na krótkich osiach przelot do Ziemi przekraczałby limit tempa.
+    var w1 = c.P('powrot/1'), tBok = Math.min(w1 + 0.74 * (c.KO('powrot/1') - w1), T1 - 3.23);
     var kierStartu = V.norm(odZiemi), kierPosredni = V.norm([0.749, 0.202, 0.109]);
-    var lnOdleglosci = Os.krzywa([T0, T0 + 0.513 * (T1 - T0), T1, c.KO('powrot/3'), T2, T2 + 3, os.calosc],
-      [Math.log(V.len(odZiemi)), 5.594, 0.81, Math.log(0.19), Math.log(0.18), Math.log(2 * rZ), Math.log(1.75 * rZ)]);
+    var lnOdleglosci = Os.krzywa([T0, T0 + (pion ? 0.887 * (tBok - T0) : 0.513 * (T1 - T0)), T1, c.KO('powrot/3'), T2, T2 + 3, os.calosc],
+      [Math.log(V.len(odZiemi)), pion ? 5.94 : 5.594, pion ? 0.87 : 0.81, Math.log(0.19), Math.log(0.18), Math.log(2 * rZ), Math.log(1.75 * rZ)]);
     // Koniec łuku nie dalej niż 0,95 czasu lotu za T1: przy długich powrot/2–3 kamera ścinałaby łuk bliżej Słońca.
     var koniecLuku = Math.min(T2, T1 + 0.95 * (T1 - T0));
     function pozycja(t) {
@@ -412,18 +421,20 @@
       var kier = Kino.slerp(Kino.slerp(kierStartu, kierPosredni, s), Kino.slerp(kierPosredni, kadrKonca.kierKamery, s), s);
       return V.add(E26, V.mul(kier, Math.exp(lnOdleglosci(t))));
     }
-    // Odchylenie wzroku od Ziemi, które trzyma Słońce z boku (poziom) albo prowadzi je ku rogowi kadru (pion): oś i kąt [rad],
-    // ułamki czasu T0–T1 na wejście i zejście, kształt wejścia. Pion: liczby z przeszukania na osiach testu i ośmiu dalszych losowych.
-    // Poziom: cała tarcza Słońca zostaje pod górnym pasem 2,39:1, dopóki nie wyjdzie prawą krawędzią.
-    var osPozioma = V.norm(V.cross(kierStartu, bryla.bok)), obrotOsi = pion ? -1.732 : 0.79, odchylenie = pion ? -0.757 : -0.65;
-    var ulWejscia = pion ? 0.75 : 0.736, ulZejscia = pion ? 0.25 : 0.262;
+    // Odchylenie wzroku od Ziemi, które trzyma Słońce z boku i wyprowadza je boczną krawędzią kadru: oś i kąt [rad] w chwili t.
+    // Poziom: cała tarcza Słońca zostaje pod górnym pasem 2,39:1, dopóki nie wyjdzie prawą krawędzią. Pion: Słońce zostaje nad
+    // napisem (środek najniżej na 0,76 wysokości okna), więc odchylenie narasta wolno, a w chwili `tBok` dostaje drugi, szybki
+    // składnik. Liczby pionu z przeszukania na osiach testu.
+    var osPozioma = V.norm(V.cross(kierStartu, bryla.bok)), obrotOsi = pion ? -1.42 : 0.79;
     var osOdchylenia = V.add(V.mul(osPozioma, Math.cos(obrotOsi)), V.mul(V.norm(V.cross(kierStartu, osPozioma)), Math.sin(obrotOsi)));
-    function wejscie(x) { return pion ? Kino.cruise(x, 0.12, 0.19) : Kino.smooth(x); }
-    function cel(t) { return mieszanka(E26, kadrKonca.cel, Kino.smooth((t - T2) / 4.5)); }
-    function wzrok(t, pos) {
+    function odchylenie(t) {
       var x = (t - T0) / (T1 - T0);
-      return Kino.rotate(V.norm(V.sub(cel(t), pos)), osOdchylenia, odchylenie * wejscie(x / ulWejscia) * (1 - Kino.smooth((x - ulWejscia) / ulZejscia)));
+      if (!pion) return -0.65 * Kino.smooth(x / 0.736) * (1 - Kino.smooth((x - 0.736) / 0.262));
+      return (-0.282 * Kino.cruise((t - T0) / (tBok - T0 + 0.97), 0.06, 0.045) - 0.22 * Kino.smooth((t - tBok + 0.513) / 0.945)) *
+        (1 - Kino.smooth((x - 0.74) / 0.26));
     }
+    function cel(t) { return mieszanka(E26, kadrKonca.cel, Kino.smooth((t - T2) / 4.5)); }
+    function wzrok(t, pos) { return Kino.rotate(V.norm(V.sub(cel(t), pos)), osOdchylenia, odchylenie(t)); }
     return { pozycja: pozycja, wzrok: wzrok, cel: cel };
   }
 
@@ -501,7 +512,11 @@
     var l8k = KO('linia/8'), n2 = (P('nad-drogami/2') + KO('nad-drogami/2')) / 2, n3 = P('nad-drogami/3') + 5.6, s1 = P('najdalej/1') + 1, s4 = P('najdalej/4');
     var LZ = Kino.slerp(Kino.slerp(doZiemi22(P('linia/8')), doZiemi22(l8k), 0.5), doSlonca(l8k), 0.1);
     var LD = odLotu(n3, 138), LJ = odchyl(doSlonca(s1), LD, 2), LK = wGore(doSlonca(s4), 2);
-    var skos = V.norm(sumaW([0, 0, 0], Math.cos(30 * DEG), wzdluzStrugi, -Math.sin(30 * DEG), kuNici));
+    // „jak rzeka”: wzrok skosem do osi strugi. Struga wygina się ku Słońcu, więc patrząc na tamtą stronę widać, jak bliskie cząstki
+    // płyną w jedną stronę kadru, a dalekie w drugą. Poziom patrzy więc po stronie nici (25° od osi): cały nurt idzie w dół
+    // kadru. Wąski kadr pionowy zostaje po stronie Słońca (30°): widzi sam skraj roju i ten płynie w jedną stronę.
+    var skos = pion ? V.norm(sumaW([0, 0, 0], Math.cos(30 * DEG), wzdluzStrugi, -Math.sin(30 * DEG), kuNici)) :
+      V.norm(sumaW([0, 0, 0], Math.cos(25 * DEG), wzdluzStrugi, Math.sin(25 * DEG) * Math.cos(30 * DEG), kuNici, -Math.sin(25 * DEG) * Math.sin(30 * DEG), wBokOdStrugi));
     // Zwrot ku Ziemi zostawianej z tyłu. Poziom: jeden kierunek na całe linia/8, Ziemia przechodzi przez środek kadru.
     // Pion: kadr jest na to za wąski, więc wzrok idzie za Ziemią między dwoma kierunkami (12,7° w bok od niej), z Ziemią
     // 12° pod środkiem kadru (niżej wchodziłaby pod napis); dłuższa droga, więc zwrot rusza już w połowie linia/4.
@@ -656,6 +671,20 @@
     return tor(os, K).pozycja(t > t0 && t < Os.koniec(os, 'linia/8') ? t0 : Math.max(0, Math.min(os.calosc, t)));
   }
 
+  // Droga cząstek strugi wzdłuż jej osi [j.] od początku filmu: całka z prędkości, liniowej między chwilami. Rusza w ciszy przed
+  // „Pył ciągnie się (…) jak rzeka”, w „nie ruszaj się” ledwie dryfuje, potem płynie wolniej i staje z końcem `rzeka/5`.
+  function strugaDroga(os, t) {
+    function P(id) { return Os.poczatek(os, id); }
+    function KO(id) { return Os.koniec(os, id); }
+    var w = [[P('odjazd/8') - 1.5, 0], [P('odjazd/8'), 1], [KO('odjazd/9') - 1, 1], [P('rzeka/1') + 0.5, 0.03], [KO('rzeka/1'), 0.03],
+      [P('rzeka/2') + 2.5, 0.5], [P('rzeka/5'), 0.5], [KO('rzeka/5'), 0]], suma = 0;
+    for (var i = 1; i < w.length && t > w[i - 1][0]; i++) {
+      var a = w[i - 1], b = w[i], x = Math.min(1, (t - a[0]) / (b[0] - a[0]));
+      suma += (b[0] - a[0]) * x * (a[1] + (b[1] - a[1]) * x / 2);
+    }
+    return USTAWIENIA.strugaPlynie * suma;
+  }
+
   /* ---------- stan ---------- */
   var PRZEJSCIE = 0.8;                                  // s miękkiego przejścia krycia
   var ETYKIETA_OD = 0.3, ETYKIETA_DO = 0.6;             // [j.] od środka Ziemi: napis „Warszawa” pełny / zgaszony
@@ -696,7 +725,7 @@
     var ms = zegarMs(os, t), rel = V.sub(pos, K.ziemia(ms)), r = V.len(rel);
     var nadHoryzontem = V.dot(K.warszawa(ms), rel) / r - K.rZ / r;      // > 0: kamera widzi miasto
     var l7 = P('linia/7'), l8 = P('linia/8'), l8k = KO('linia/8'), przedPowrotem = 1 - wchodzi(t, KO('powrot/1'), P('powrot/2'));
-    var kropka = wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, (l8 + l8k) / 2, l8k));
+    var kropka = wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, (l8 + l8k) / 2, l8k - 0.3));   // gaśnie, zanim skończy się „Potem nie ma kropki”
     // Struga i nić przygaszone, dopóki trwa wers: „Potem nie ma kropki” nie może ich zapalać. Wracają w ciszy po nim.
     var gasi = wchodzi(t, l7 - PRZEJSCIE, l7) * (1 - wchodzi(t, l8k, l8k + 2 * PRZEJSCIE));
     var radiant = wchodzi(t, P('rzeka/6'), P('rzeka/6') + PRZEJSCIE) * (1 - wchodzi(t, start('linia'), start('linia') + PRZEJSCIE));
@@ -707,6 +736,7 @@
       pylIle: pylUdzial(os, t, K),
       struga: (1 - 0.94 * Kino.smooth(Math.log(d / 10) / Math.log(6))) * (1 - (1 - USTAWIENIA.kropkaStruga) * gasi),
       orbitaKomety: wchodzi(t, start('linia'), start('linia') + PRZEJSCIE) * przedPowrotem * (1 - (1 - USTAWIENIA.kropkaNic) * gasi) * (1 - (1 - USTAWIENIA.nicBryla) * wchodzi(t, start('bryla'), start('bryla') + PRZEJSCIE)),
+      nicDaleko: 1 - (1 - USTAWIENIA.nicDaleko) * wchodzi(t, start('bryla') - PRZEJSCIE, start('bryla')) * (1 - wchodzi(t, KO('bryla/5'), P('bryla/6'))),
       niedzwiedzica: radiant,
       promien: radiant,
       orbitaZiemi: wchodzi(t, start('nad-drogami'), start('nad-drogami') + PRZEJSCIE) * przedPowrotem,
@@ -723,7 +753,7 @@
   var api = {
     poza: poza, stan: stan,
     UJECIA: UJECIA, LEKTOR: LEKTOR, USTAWIENIA: USTAWIENIA, WARSZAWA: WARSZAWA, PYL: PYL, pylWokol: pylWokol, pylSrodek: pylSrodek, pylKolejnosc: pylKolejnosc,
-    wszystkieWersy: wszystkieWersy, zegarMs: zegarMs, kotwice: kotwice
+    strugaDroga: strugaDroga, wszystkieWersy: wszystkieWersy, zegarMs: zegarMs, kotwice: kotwice
   };
   if (wezel) module.exports = api;
   else root.UrsydyLot = api;
