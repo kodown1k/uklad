@@ -642,6 +642,18 @@
   #kino .k-end{position:absolute;left:0;right:0;top:30%;text-align:center;opacity:0;pointer-events:none;transition:opacity 1.4s;padding:0 6vw}
   #kino.end .k-end{opacity:1;pointer-events:auto}
   #kino.end .k-ctl,#kino.end .k-grain{display:none}
+  /* Karta końcowa z wierszem o głosie (sama atrybucja to ok. 700 znaków) nie mieści się pod 30% wysokości okna: środek okna,
+     drobniejszy wiersz, a na najniższych oknach przewijanie — „Zostań w scenie” musi być osiągalne. */
+  #kino[data-film="ursydy-lot"] .k-end{top:50%;transform:translateY(-50%);max-height:calc(100% - 32px);overflow-y:auto}
+  #kino .k-glos{font-size:clamp(11px,1vw,14px);line-height:1.45;opacity:.8;max-width:100ch;margin:.7em auto}
+  /* karta startu filmu z lektorem (solar.js: kinoKartaStartu): na czerni, zamiast ekranu wczytywania */
+  #kino .k-start{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 6vw}
+  #kino.start .k-start{display:flex;pointer-events:auto}
+  #kino.start .k-fade{opacity:1}
+  #kino.start .k-ctl,#kino.start .k-grain{display:none}
+  #kino .k-start .k-h1{font-size:clamp(28px,4.6vw,64px);letter-spacing:.03em;line-height:1.12;margin:.35em 0 .1em;text-wrap:balance}
+  #kino .k-start button:first-child{border-color:rgba(159,230,255,.7);color:#fff}
+  #kino button:disabled{opacity:.6;cursor:default}
   #kino .k-big.k-city{font-family:"Space Grotesk",sans-serif;font-size:clamp(22px,3.4vw,46px)}
   #kino .k-vgrL span{display:inline-block;margin-right:.45em;opacity:.28;transition:opacity .12s,text-shadow .12s}
   #kino .k-vgrL span.on{opacity:1;color:#fff;text-shadow:0 0 18px rgba(255,236,190,.95),0 0 46px rgba(255,214,150,.6)}
@@ -1030,6 +1042,7 @@
 <script src="mysliwce/ladowanie.js"></script>
 <script src="geologia/ladowanie.js"></script>
 <script src="filmy/rejestr.js"></script>
+<script src="lektor-filmu.js"></script>
 <script src="solar.js"></script>
 <!-- Cloudflare Web Analytics: liczy wejścia na voyager.kodownik.co i kodownik.co/uklad/ (bez ciasteczek; test/analytics.test.js) --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e8ab645d2daa4c95b7802a3a5f306a18"}'></script><!-- End Cloudflare Web Analytics -->
 <!-- Piksel wejść do logu Bramy (tylko voyager.kodownik.co; test/licznik.test.js) -->

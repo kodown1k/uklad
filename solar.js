@@ -6279,7 +6279,8 @@ function rojeKarta(roj){
    ============================================================ */
 Object.assign(kino, { t0:0, raf:0, crossMs:0, downMs:0, ld:null, mk:null, pr:1, saved:null, cues:null,
   lastClock:NaN, lastHour:-1, audio:null, ready:false,
-  konczy:false, konczyOd:0, konczyZ:0, pominiety:false, czernRaf:0, ujecie:null, padle:{}, naEkranie:false });   // wspólna pętla i czerń
+  konczy:false, konczyOd:0, konczyZ:0, pominiety:false, czernRaf:0, ujecie:null, padle:{}, naEkranie:false,   // wspólna pętla i czerń
+  lektor:null, ctxGlosu:null, lektorCzeka:false, glosUjecie:-1, glosNastepne:false, glosPadl:false, rusza:false });            // głos (LektorFilmu) i start z gestu
 const KINO_PROBE = 'voyager1';
 // Akcja NASA „Shine Bright for Voyager's Light-Day" (17.11.2026 po zmroku) — zaproszenie na karcie końcowej
 // znika po 19.11, żeby film nie wołał do akcji, która się skończyła. Źródło: science.nasa.gov/…/shine-bright-for-voyagers-light-day/
@@ -6381,7 +6382,7 @@ function kinoBuildDom(){
     <div class="k-rot">↻ obróć telefon poziomo — cały kadr</div>`;
   document.body.appendChild(el);
   document.getElementById('kSkip').onclick = ()=>kinoEnd(true);
-  document.getElementById('kAgain').onclick = ()=>kinoStart();
+  document.getElementById('kAgain').onclick = e=>kinoStartZGestu(e.currentTarget);
   document.getElementById('kStay').onclick = ()=>{
     const F = kinoFilm(), el = document.getElementById('kino');
     el.classList.remove('end');
@@ -6498,7 +6499,7 @@ function kinoWspolnyStart(F){
   catch(e){ console.error('kino start', e); kinoPorzuc(F); return; }
   document.querySelectorAll('#kino .k-slot').forEach(s=>{ s._cue = null; s.classList.remove('show'); });
   const el = document.getElementById('kino');
-  el.classList.remove('end', 'loading'); el.querySelector('.k-ctl').style.visibility = '';
+  el.classList.remove('end', 'loading', 'start'); el.querySelector('.k-ctl').style.visibility = '';
   el.dataset.film = kino.film; delete el.dataset.ujecie;
   document.body.classList.add('kino-on', 'kino-run');
   kino.active = true; kino.lastClock = NaN;
@@ -6506,9 +6507,11 @@ function kinoWspolnyStart(F){
   pasekOdswiez();
   kinoPauseSet(false); kino.t0 = performance.now();
   kinoWake();
-  if(kino.audio && kino.audio.on) kinoAudioStart();
+  if(kino.audio && kino.audio.on){ kinoGlosUtworz(); kinoAudioStart(); }
   kino.raf = requestAnimationFrame(kinoPetla);                           // przed klatką zerową: koniec czasu i Esc działają
   kinoKlatka(F, 0);                                                      // film wstrzymany od startu ma już pozę i czerń
+  // pierwszy wers zaczyna się w t = 0: zegar rusza dopiero po klatce zerowej, inaczej jej koszt uciąłby początek zdania
+  if(kino.lektor){ kino.t0 = performance.now(); kinoHak(KINO_GLOS, 'glos'); }
   kinoHakKlatki(F);
   kinoWTle();
 }
@@ -6516,12 +6519,13 @@ function kinoWspolnyStart(F){
 // start() rzucił: cofnij, co zdążył, i oddaj zwykłą scenę
 function kinoPorzuc(F){
   try{ F.sprzataj(); }catch(e){ console.error('kino sprzataj', e); }
+  kinoGlosZwolnij();
   kino.earthMs = 0; kino.naEkranie = false;
   placeBodiesAt(reality.clockMs); updateProbes();
   camera.up.set(0,1,0); camera.fov = kino.saved.fov; camera.updateProjectionMatrix();
   controls.minDistance = 2; controls.maxDistance = 60000; controls.enabled = true;
   renderer.domElement.style.pointerEvents = '';
-  document.getElementById('kino').classList.remove('end', 'loading');
+  document.getElementById('kino').classList.remove('end', 'loading', 'start');
   document.body.classList.remove('kino-on', 'kino-run');
   pasekOdswiez();
 }
@@ -6581,14 +6585,21 @@ function kinoPetla(now){
   const F = kinoFilm(), t = Math.max(0, (now - kino.t0)/1000);
   if(t >= F.calosc()){ kinoEnd(false); return; }
   kinoKlatka(F, t);
+  if(kino.lektor) kinoHak(KINO_GLOS, 'glos');
 }
 
-// ?smoke&<zapytanie>&t=S: klatka w chwili S, pauza i marker gotowości
-function kinoHakKlatki(F){
+// ?smoke&<zapytanie>&t=S: klatka w chwili S, pauza i marker gotowości; bez karty startu i głosu, oś z tekstu
+// (&os=nagrania: oś z nagrań). → napis S albo null, gdy to nie hak
+function kinoHakChwila(){
   const m = /[?&]t=([^&]*)/.exec(location.search);
-  if(!/[?&]smoke\b/.test(location.search) || !m) return;
-  const S = m[1] === '' ? NaN : Number(m[1]);
-  if(!(S >= 0 && S < F.calosc())){ console.error('film: chwila ' + m[1] + ' poza filmem'); return; }
+  return m && /[?&]smoke\b/.test(location.search) ? m[1] : null;
+}
+function kinoHakNagrania(){ return kinoHakChwila() !== null && /[?&]os=nagrania\b/.test(location.search); }
+function kinoHakKlatki(F){
+  const chwila = kinoHakChwila();
+  if(chwila === null) return;
+  const S = chwila === '' ? NaN : Number(chwila);
+  if(!(S >= 0 && S < F.calosc())){ console.error('film: chwila ' + chwila + ' poza filmem'); return; }
   kino.t0 = performance.now() - S*1000;
   kinoKlatka(F, S);
   kinoPauseSet(true);
@@ -6596,11 +6607,14 @@ function kinoHakKlatki(F){
 }
 
 // pauzaWTle: karta w tle albo otwarta zakładka wstrzymują film (wznawia tylko widz). Dopóki zakładka jest aktywna,
-// film nie zasłania jej niczym: ani w trakcie, ani przy czerni i karcie końcowej.
+// film nie zasłania jej niczym: ani w trakcie, ani przy czerni i karcie końcowej. Nic też pod nią nie brzmi (podkład
+// gaśnie do 3 s po końcu filmu, także po „Zostań w scenie”); kontekst budzi wznowienie albo następny start.
 function kinoWTle(){
   const F = kinoFilm();
-  if(!F || !F.pauzaWTle || !kino.naEkranie) return;
-  const zak = window.Zakladki.aktywna();
+  if(!F || !F.pauzaWTle) return;
+  const zak = window.Zakladki.aktywna(), A = kino.audio;
+  if(zak && A && A.ctx) kinoKontekst(A.ctx, false);
+  if(!kino.naEkranie) return;
   document.body.classList.toggle('kino-on', !zak);
   if(kino.active && !kino.konczy && (document.hidden || zak)) kinoPauseSet(true);
 }
@@ -6665,6 +6679,7 @@ function kinoNapisyPrecz(){
 function kinoEnd(skipped){
   if(!kino.active || kino.konczy) return;
   kinoPauseSet(false);
+  if(kino.lektor) kino.lektor.cisza(true);                               // „Pomiń” w środku zdania: głos gaśnie, zanim odtwarzacz go utnie
   if(kinoFilm().koniec !== 'czern'){ kinoDomknij(skipped); return; }
   // najpierw czerń (kinoPetla), sprzątanie dopiero pod nią
   kino.konczy = true; kino.pominiety = skipped;
@@ -6687,6 +6702,7 @@ function kinoDomknij(skipped){
   document.body.classList.remove('kino-run');
   kinoKartaWstaw();
   document.getElementById('kino').classList.add('end');
+  kinoGlosZwolnij();
   kinoAudioStop(skipped ? 0.4 : 3);
 }
 
@@ -6697,7 +6713,9 @@ function kinoPauseSet(on){
   kino.paused = on;
   const b = document.getElementById('kPause'); if(b) b.textContent = on ? '▶ Wznów' : '⏸ Pauza';
   const el = document.getElementById('kino'); if(el) el.classList.toggle('paused', on);
-  const A = kino.audio; if(A && A.ctx && A.live){ if(on) A.ctx.suspend(); else A.ctx.resume(); }
+  const A = kino.audio;
+  if(kino.lektor) kino.lektor.pauza(on);                                 // usypia kontekst także bez podkładu
+  else if(A && A.ctx && A.live) kinoKontekst(A.ctx, !on);
   kinoWake();                                                            // pauza: przyciski widoczne; wznowienie: 3 s od nowa
 }
 function kinoPauseToggle(){ if(kino.active && !kino.konczy) kinoPauseSet(!kino.paused); }
@@ -6722,12 +6740,18 @@ function kinoFullscreenToggle(){
 function kinoAudioToggle(){
   if(!kino.audio) kino.audio = { on:false };
   kino.audio.on = !kino.audio.on;
-  document.getElementById('kSound').textContent = kino.audio.on ? '🔊 Dźwięk' : '🔈 Dźwięk';
-  if(kino.audio.on && kino.active) kinoAudioStart(); else if(!kino.audio.on) kinoAudioStop(0.5);
+  kinoAudioNapis();
+  if(kino.audio.on && kino.active){
+    kinoGlosUtworz();                                                    // po starcie „Bez dźwięku” głos dołącza w tym geście
+    if(kino.lektor) kino.lektor.cisza(false);
+    kinoAudioStart();
+    if(kino.paused && kinoFilm().lektor){ if(kino.lektor) kino.lektor.pauza(true); else kinoKontekst(kino.audio.ctx, false); }   // włączony w pauzie: cisza do wznowienia
+  } else if(!kino.audio.on){ if(kino.lektor) kino.lektor.cisza(true); kinoAudioStop(0.5); }
 }
+function kinoAudioNapis(){ document.getElementById('kSound').textContent = kino.audio.on ? '🔊 Dźwięk' : '🔈 Dźwięk'; }
 function kinoAudioStart(){
   const A = kino.audio; if(A.ctx && A.live) return;
-  const ctx = A.ctx || new (window.AudioContext || window.webkitAudioContext)(); A.ctx = ctx; ctx.resume();
+  const ctx = A.ctx || new (window.AudioContext || window.webkitAudioContext)(); A.ctx = ctx; kinoKontekst(ctx, true);
   const out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination);
   const comp = ctx.createDynamicsCompressor(); comp.connect(out);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 2.5; lp.connect(comp);
@@ -6739,7 +6763,7 @@ function kinoAudioStart(){
   sub.connect(sg); sg.connect(comp); sub.start(); oscs.push(sub);
   const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07; const lg = ctx.createGain(); lg.gain.value = 90;
   lfo.connect(lg); lg.connect(lp.frequency); lfo.start(); oscs.push(lfo);
-  out.gain.setTargetAtTime(0.9, ctx.currentTime, 1.2);
+  out.gain.setTargetAtTime(kino.daneLektora ? 0.45 : 0.9, ctx.currentTime, 1.2);   // pod głosem o 6 dB ciszej
   Object.assign(A, { out, lp, oscs, live:true, swelled:false });
 }
 function kinoAudioStop(fade){
@@ -6771,6 +6795,92 @@ function kinoAudioTick(t, tc){
   }
 }
 
+/* ---------- lektor filmu sceny (lektor-filmu.js) i karta startu ----------
+   Tylko film z hakiem `lektor` = { baza, wersy(), os() }. Zegarem filmu zostaje kino.t0; głos idzie za nim (kotwice w module).
+   Jeden AudioContext na film (kino.ctxGlosu, wspólny z podkładem); głos ma własny trwały węzeł A.glos wprost do wyjścia,
+   bo A.out podkładu powstaje od nowa przy każdym włączeniu. */
+const KINO_LEKTOR_MS = 4000;                     // tyle film czeka na czasy.json, a start z gestu na nagrania pierwszego ujęcia
+function kinoWczytajLektora(F){
+  kino.daneLektora = null;
+  kino.lektorCzeka = !!F.lektor && (kinoHakChwila() === null || kinoHakNagrania());
+  if(!kino.lektorCzeka) return;
+  Promise.resolve().then(()=>LektorFilmu.dane({ baza:F.lektor.baza, wersy:F.lektor.wersy(), limitMs:KINO_LEKTOR_MS }))
+    .catch(e=>{ console.warn('film: lektor niedostępny (' + e.message + ')'); return null; })   // brak modułu na stronie
+    .then(d=>{ kino.daneLektora = d; kino.lektorCzeka = false; });
+}
+// Dźwięk nie może zatrzymać filmu: każda odrzucona obietnica dźwięku kończy się tutaj, najwyżej jednym ostrzeżeniem na stronę
+function kinoGlosPadl(e){
+  if(kino.glosPadl) return;
+  kino.glosPadl = true;
+  console.warn('film: dźwięk nie ruszył, film gra z napisami (' + (e && e.message || e) + ')');
+}
+// Jedyne miejsce, które budzi i usypia kontekst (Safari potrafi odrzucić resume()). → obietnica, która się nie odrzuca
+function kinoKontekst(ctx, gra){
+  const p = gra ? ctx.resume() : ctx.suspend();
+  return Promise.resolve(p).catch(gra ? kinoGlosPadl : ()=>{});          // suspend() odrzuca tylko zamknięty kontekst: i tak milczy
+}
+// nagrania ujęcia do pamięci; jak wyżej, nie odrzuca się
+function kinoPrzygotuj(u){ return Promise.resolve(kino.lektor.przygotuj(u.wersy.map(w=>w.id))).catch(kinoGlosPadl); }
+// Kontekst, węzeł głosu i odtwarzacz; wołane w geście widza. → czy film ma głos
+function kinoGlosUtworz(){
+  if(!kino.daneLektora) return false;
+  if(kino.lektor) return true;
+  const A = kino.audio;
+  try{
+    GeologiaLektor.trybOdtwarzania(navigator);
+    const ctx = kino.ctxGlosu = A.ctx = A.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    kinoKontekst(ctx, true);
+    if(!A.glos){ A.glos = ctx.createGain(); A.glos.connect(ctx.destination); }
+    kino.glosUjecie = -1;
+    kino.lektor = LektorFilmu.utworz({ ctx, wyjscie:A.glos, dane:kino.daneLektora });
+    return true;
+  }catch(e){
+    console.warn('film: lektor niedostępny (' + e.message + ')');
+    if(!A.ctx){ A.on = false; kinoAudioNapis(); }                        // bez Web Audio nie ma też podkładu: film gra niemy
+    return false;
+  }
+}
+function kinoGlosZwolnij(){ if(kino.lektor){ kino.lektor.zwolnij(); kino.lektor = null; } }
+// Co klatkę: wersy bieżącego i następnego ujęcia; następne dekodowane od 30% bieżącego. Chwila czytana z zegara filmu
+// tutaj, a nie ze znacznika klatki: rysowanie sceny między nimi wyglądałoby jak rozjazd głosu z filmem.
+const KINO_GLOS = { glos(){
+  const t = Math.max(0, (performance.now() - kino.t0)/1000), os = kinoFilm().lektor.os(), i = FilmOs.lokalizuj(os, t).i;
+  const u = os.ujecia[i], n = os.ujecia[i + 1];
+  if(kino.glosUjecie !== i){ kino.glosUjecie = i; kino.glosNastepne = false; kinoPrzygotuj(u); }
+  if(n && !kino.glosNastepne && t - u.start >= 0.3*u.dur){ kino.glosNastepne = true; kinoPrzygotuj(n); }
+  kino.lektor.klatka(t, n ? u.wersy.concat(n.wersy) : u.wersy);
+} };
+
+// Start z przycisku karty (początkowej albo końcowej). Z głosem film czeka na nagrania pierwszego ujęcia i na
+// ruszenie kontekstu, żeby pierwsze zdanie nie weszło z obciętym początkiem; kontekst powstaje od razu, w geście.
+function kinoStartZGestu(przycisk){
+  if(kino.rusza) return;
+  if(!(kino.audio && kino.audio.on && kinoGlosUtworz())){ kinoStart(); return; }
+  const napis = przycisk.textContent, guziki = [...przycisk.parentElement.querySelectorAll('button')];
+  kino.rusza = true;
+  przycisk.textContent = 'Wczytuję lektora…'; guziki.forEach(b=>{ b.disabled = true; });
+  // wyjątek w funkcji też staje się odrzuceniem, a po catch film rusza zawsze
+  const nagrania = new Promise(ok=>ok(Promise.all([kinoPrzygotuj(kinoFilm().lektor.os().ujecia[0]), kinoKontekst(kino.ctxGlosu, true)])));
+  Promise.race([nagrania, new Promise(ok=>setTimeout(ok, KINO_LEKTOR_MS))]).catch(kinoGlosPadl).then(()=>{
+    kino.rusza = false;
+    przycisk.textContent = napis; guziki.forEach(b=>{ b.disabled = false; });
+    if(!kino.active) kinoStart();
+  });
+}
+function kinoKartaStartu(wpis){
+  const el = document.getElementById('kino'), s = document.createElement('div');
+  s.className = 'k-start'; s.id = 'kStart'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Odtwórz film');
+  s.innerHTML = `<div class="k-eye">Film</div><div class="k-h1">${wpis.tytul}</div><div class="k-btns">${kino.daneLektora
+    ? '<button id="kStartGlos" type="button">Odtwórz z lektorem</button><button id="kStartCicho" type="button">Bez dźwięku</button>'
+    : '<button id="kStartCicho" type="button">Odtwórz</button>'}</div>`;
+  el.appendChild(s);
+  const glos = document.getElementById('kStartGlos'), cicho = document.getElementById('kStartCicho');
+  cicho.onclick = ()=>kinoStart();
+  if(glos) glos.onclick = ()=>{ kino.audio = kino.audio || {}; kino.audio.on = true; kinoAudioNapis(); kinoStartZGestu(glos); };
+  el.classList.remove('loading'); el.classList.add('start');
+  if(!window.Zakladki.aktywna()) (glos || cicho).focus({ preventScroll:true });
+}
+
 const kinoWpis = FilmyRejestr.zAdresu(location.search);   // który film sceny startuje z adresu (filmy/rejestr.js)
 
 /* ---------- tabela haków filmów sceny i wspólny start ----------
@@ -6799,6 +6909,13 @@ function kinoUruchom(wpis){
     addEventListener('keydown', e=>{ if(e.key===' ' && kino.active && !(e.target.closest && e.target.closest('button'))){ kinoPauseToggle(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
   if(F.wczytaj) F.wczytaj();
+  kinoWczytajLektora(F);
+  const rusz = ()=>{                                                     // karta startu dopiero, gdy wiadomo, czy są nagrania
+    if(kino.lektorCzeka){ setTimeout(rusz, 60); return; }
+    if(kinoHakNagrania() && !kino.daneLektora){ console.error('film: os=nagrania, a nagrań lektora nie ma'); return; }
+    kino.ready = true;
+    if(F.lektor && kinoHakChwila() === null) kinoKartaStartu(wpis); else kinoStart();
+  };
   const czekaj = ()=>{
     if(!F.gotowy()){ setTimeout(czekaj, 120); return; }
     try{ F.buduj(); }                                                    // wyjątek nie zostawia czarnego ekranu
@@ -6812,7 +6929,7 @@ function kinoUruchom(wpis){
     }
     // shadery skompilowane za ekranem wczytywania — bez tego pierwsze odtworzenie przycinało przy najeździe na Ziemię
     try{ renderer.compile(scene, camera); }catch(e){ console.error('kino compile', e); }
-    kino.ready = true; kinoStart();
+    rusz();
   };
   czekaj();
   window.__kino = kino;
@@ -7438,13 +7555,17 @@ function ursBuduj(){
 
 function ursKotwice(){ if(!urs.K || urs.K.aspekt !== camera.aspect) urs.K = UrsydyLot.kotwice(camera.aspect); return urs.K; }
 
+// oś z nagrań, gdy strona je ma (także w filmie bez dźwięku: głos można włączyć w trakcie), inaczej z tekstu
+function ursOs(){ return FilmOs.rozpisz(UrsydyLot.UJECIA, kino.daneLektora ? kino.daneLektora.czasy : null); }
+
 const URS_CZEKAJ_MS = 4000;                      // tyle od wczytania film czeka na asteryzmy
 const ursFmtData = new Intl.DateTimeFormat('pl-PL', { timeZone:'Europe/Warsaw', day:'numeric', month:'long', year:'numeric' });
 const ursFmtGodz = new Intl.DateTimeFormat('pl-PL', { timeZone:'Europe/Warsaw', hour:'2-digit', minute:'2-digit' });
 
 // UrsydyLot czytany dopiero w hakach: brak ursydy-lot.js nie może zatrzymać wczytania strony ani filmów 1 i 2.
 FILMY_SCENY['ursydy-lot'] = {
-  koniec: 'czern', warstwaRojow: true, pauzaWTle: true, lektor: true,
+  koniec: 'czern', warstwaRojow: true, pauzaWTle: true,
+  lektor: { baza:'filmy/lektor/ursydy-lot/', wersy: ()=>UrsydyLot.wszystkieWersy(), os: ()=>urs.os || (urs.os = ursOs()) },
   wczytaj(){ window.__urs = urs; urs.wczytajOd = performance.now(); buildAsterisms(); },
   gotowy(){
     if(!document.getElementById('loader').classList.contains('hide')) return false;
@@ -7466,7 +7587,7 @@ FILMY_SCENY['ursydy-lot'] = {
     reality.planetOrbits.forEach(o=>ursKrycie(o, 1));
     ursAsteryzm();
     urs.roje = '';
-    urs.os = FilmOs.rozpisz(UrsydyLot.UJECIA, kino.daneLektora ? kino.daneLektora.czasy : null);
+    urs.os = ursOs();
     ursKotwice();
   },
   calosc: ()=>urs.os.calosc,
@@ -7521,7 +7642,7 @@ FILMY_SCENY['ursydy-lot'] = {
     { klasa:'k-sub', html:'Prawdziwe: daty, szerokość strugi, odległości, orbity i miejsce komety 22 grudnia 2026.' },
     { klasa:'k-sub', html:'Dopowiedziane: Ziemia i planety są tu powiększone (Ziemia 41 razy), Słońce mniejsze niż w Układzie na żywo, Księżyc pominięty, a pył zagęszczony.' },
     { klasa:'k-sub', html:'Tekst powstał z pomocą AI (Claude).' },
-    { klasa:'k-sub', tylkoZLektorem:true, html:`Czyta głos syntetyczny „${UrsydyLot.LEKTOR.glos}”. ${UrsydyLot.LEKTOR.atrybucja.join(' ')}` },
+    { klasa:'k-sub k-glos', tylkoZLektorem:true, html:`Czyta głos syntetyczny „${UrsydyLot.LEKTOR.glos}”. ${UrsydyLot.LEKTOR.atrybucja.join(' ')}` },
     { klasa:'k-sub', html:'<a href="#zjawisko=ursydy&amp;krok=1">Zjawisko „Ursydy” krok po kroku</a>' },
   ] }; },
 };
